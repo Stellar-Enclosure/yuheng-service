@@ -23,19 +23,19 @@ public final class NativeProtocolPermissionMetadata {
     public static void status() { throw new UnsupportedOperationException("metadata only"); }
 
     @RequestMapping(path={"/actuator/health","/actuator/health/**"},method={RequestMethod.GET})
-    @PermissionResource(key="yuheng.api.health",type=ResourceType.API,access=ResourceAccess.PUBLIC,
+    @PermissionResource(key="yuheng.api.actuator.health",type=ResourceType.API,access=ResourceAccess.PUBLIC,
             labelPage="gateway.permissions",labelKey="api.health",
             allowedPrincipals={PermissionManifest.PrincipalType.USER,PermissionManifest.PrincipalType.SERVICE})
     public static void health() { throw new UnsupportedOperationException("metadata only"); }
 
     @RequestMapping(path={"/actuator/info"},method={RequestMethod.GET})
-    @PermissionResource(key="yuheng.api.info",type=ResourceType.API,access=ResourceAccess.PUBLIC,
+    @PermissionResource(key="yuheng.api.actuator.info",type=ResourceType.API,access=ResourceAccess.PUBLIC,
             labelPage="gateway.permissions",labelKey="api.info",
             allowedPrincipals={PermissionManifest.PrincipalType.USER,PermissionManifest.PrincipalType.SERVICE})
     public static void info() { throw new UnsupportedOperationException("metadata only"); }
 
     @RequestMapping(path={"/actuator/metrics","/actuator/metrics/**"},method={RequestMethod.GET})
-    @PermissionResource(key="yuheng.api.metrics",type=ResourceType.API,access=ResourceAccess.INTERNAL,
+    @PermissionResource(key="yuheng.api.actuator.metrics",type=ResourceType.API,access=ResourceAccess.INTERNAL,
             labelPage="gateway.permissions",labelKey="api.metrics",
             allowedPrincipals={PermissionManifest.PrincipalType.USER,PermissionManifest.PrincipalType.SERVICE})
     public static void metrics() { throw new UnsupportedOperationException("metadata only"); }

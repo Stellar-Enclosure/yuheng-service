@@ -44,6 +44,26 @@ class PermissionProducerCoverageTest {
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
 
     @Test
+    void javaProducerOwnershipFamiliesAreDisjoint() throws Exception {
+        List<String> owned = fragments().getFirst().producer().ownedKeyPrefixes();
+        for (String module : List.of("stellar-enclosure-mcp-access-service", "stellar-enclosure-model-access-service")) {
+            var document = javax.xml.parsers.DocumentBuilderFactory.newDefaultInstance().newDocumentBuilder()
+                    .parse(Path.of("..", module, "pom.xml").toFile());
+            var arguments = document.getElementsByTagName("arg");
+            for (int index = 0; index < arguments.getLength(); index++) {
+                String argument = arguments.item(index).getTextContent().strip();
+                if (!argument.startsWith("-Apac.ownedKeyPrefixes=")) continue;
+                for (String prefix : argument.substring("-Apac.ownedKeyPrefixes=".length()).split(",")) {
+                    String other = prefix.strip().toLowerCase(java.util.Locale.ROOT);
+                    assertThat(owned).as("%s ownership must be disjoint from Admin", module)
+                            .noneMatch(value -> value.toLowerCase(java.util.Locale.ROOT).startsWith(other)
+                                    || other.startsWith(value.toLowerCase(java.util.Locale.ROOT)));
+                }
+            }
+        }
+    }
+
+    @Test
     void everyManagedHttpMappingAndReachableDtoPropertyHasExactlyOneExportedResource() throws Exception {
         List<PermissionManifest> fragments = fragments();
         Map<String, PermissionManifest.ResourceDefinition> resources = new TreeMap<>();
@@ -96,7 +116,7 @@ class PermissionProducerCoverageTest {
             }
         }
         assertThat(protocolKeys).containsExactlyInAnyOrder("yuheng.api.reporting.submit", "yuheng.api.reporting.status",
-                "yuheng.api.health", "yuheng.api.info", "yuheng.api.metrics");
+                "yuheng.api.actuator.health", "yuheng.api.actuator.info", "yuheng.api.actuator.metrics");
         assertThat(resources.values().stream().filter(value -> value.type() == ResourceType.API)
                 .map(PermissionManifest.ResourceDefinition::key).toList()).containsExactlyInAnyOrderElementsOf(apiKeys);
         assertThat(resources.values().stream().filter(value -> value.type() == ResourceType.FIELD)
@@ -192,7 +212,10 @@ class PermissionProducerCoverageTest {
             assertThat(path).isRegularFile();
             var manifest = new PermissionManifestReader().read(json.readValue(Files.readString(path), new TypeReference<Map<String, Object>>() { }));
             assertThat(manifest.producer().id()).isEqualTo("yuheng-admin-java");
-            assertThat(manifest.producer().ownedKeyPrefixes()).containsExactly("yuheng.api.", "yuheng.field.");
+            var exactFamilies = manifest.resources().stream()
+                    .map(resource -> String.join(".", java.util.Arrays.copyOf(resource.key().split("\\."), 3)) + ".")
+                    .distinct().sorted().toList();
+            assertThat(manifest.producer().ownedKeyPrefixes()).containsExactlyElementsOf(exactFamilies);
             assertThat(manifest.producer().snapshotMode()).isEqualTo(PermissionManifest.SnapshotMode.PARTIAL);
             assertThat(manifest.producer().expectedModules()).containsExactlyInAnyOrder(
                     "stellar-enclosure-yuheng-admin");
