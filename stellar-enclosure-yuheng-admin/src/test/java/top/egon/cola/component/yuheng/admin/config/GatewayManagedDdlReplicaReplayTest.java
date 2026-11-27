@@ -43,7 +43,7 @@ class GatewayManagedDdlReplicaReplayTest {
             "gateway_release_content", "gateway_idempotency_record", "gateway_audit_log");
 
     @Test
-    void composedFactoryPreparesBothExactOutboxNodesBeforeBootstrap() throws Exception {
+    void composedFactoryPreparesTheExactOutboxAndQueueNodesBeforeBootstrap() throws Exception {
         var topology = properties();
         Class<?> initializerType = Class.forName("top.egon.cola.component.outbox.migration.OutboxManagedDdlInitializer");
         Class<?> storageType = Class.forName("top.egon.cola.component.outbox.autoconfigure.OutboxMpStorageProperties");
@@ -63,8 +63,44 @@ class GatewayManagedDdlReplicaReplayTest {
         assertThat(history.type()).isEqualTo("SINGLE");
         assertThat(history.dataSource()).isEqualTo("primary");
         assertThat(history.schema()).isEqualTo("egon_outbox");
+        for (String name : List.of("egon_cola_outbox_queue_member", "egon_cola_outbox_queue_lease")) {
+            var queue = topology.getTables().get(name);
+            assertThat(queue).isNotNull();
+            assertThat(queue.type()).isEqualTo("SINGLE");
+            assertThat(queue.dataSource()).isEqualTo("primary");
+            assertThat(queue.schema()).isEqualTo("egon_outbox");
+            assertThat(queue.shardGroups()).isNullOrEmpty();
+            assertThat(queue.shardingColumn()).isNull();
+        }
         assertThatCode(() -> GatewayPersistenceConfiguration.validateUrlExposureControlTopology(topology, actualTopology(topology)))
                 .doesNotThrowAnyException();
+        var materialized = actualTopology(topology);
+        assertThatCode(() -> top.egon.cola.component.outbox.persistence.OutboxShardRouting
+                .requireQueueProfiles(materialized.profiles())).doesNotThrowAnyException();
+        for (String name : List.of("egon_cola_outbox_queue_member", "egon_cola_outbox_queue_lease")) {
+            var missing = new LinkedHashMap<>(materialized.profiles());
+            missing.remove(name);
+            assertThatThrownBy(() -> top.egon.cola.component.outbox.persistence.OutboxShardRouting
+                    .requireQueueProfiles(missing)).hasMessageContaining("OUTBOX_QUEUE_TOPOLOGY_MISMATCH");
+        }
+        assertThatCode(() -> GatewayPersistenceConfiguration.prepareExposureOutboxTopology(topology))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void queueRoutesCannotChangeSchemaOrEscapeTheSinglePhysicalPrimary() {
+        for (String name : List.of("egon_cola_outbox_queue_member", "egon_cola_outbox_queue_lease")) {
+            for (var invalid : List.of(
+                    new TableProperties("SINGLE", "foreign", null, null, null, "egon_outbox"),
+                    new TableProperties("SINGLE", "primary", null, null, null, "public"),
+                    new TableProperties("STANDARD_TENANT_ID", null, "tenant_id", null, null, "egon_outbox"))) {
+                var topology = properties();
+                topology.getTables().put(name, invalid);
+                assertThatThrownBy(() -> GatewayPersistenceConfiguration.prepareExposureOutboxTopology(topology))
+                        .isInstanceOf(EgonColaMybatisPlusConfigurationException.class);
+                assertThat(topology.getTables().get(name)).isSameAs(invalid);
+            }
+        }
     }
 
     @Test
@@ -232,7 +268,10 @@ class GatewayManagedDdlReplicaReplayTest {
         assertThatThrownBy(() -> factory.create(Map.of("primary", physical), materialized.yaml()))
                 .isSameAs(stopBeforeLogicalDatasource);
         var previous = new TreeMap<>(materialized.profiles());
-        previous.remove("egon_cola_outbox_message"); previous.remove("ddl_history");
+        for (String name : List.of("egon_cola_outbox_message", "ddl_history",
+                "egon_cola_outbox_queue_member", "egon_cola_outbox_queue_lease")) {
+            previous.remove(name);
+        }
         String v003Fingerprint = EgonColaShardingTopologyValidator.fingerprint(previous, materialized.schemas());
         previous.remove("gateway_url_exposure_t0");
         String previousFingerprint = EgonColaShardingTopologyValidator.fingerprint(previous, materialized.schemas());

@@ -197,8 +197,7 @@ public final class GatewayManagedDdlFactory implements EgonColaShardingDataSourc
                                               EgonColaDdlManifestBO manifest) {
         // Only the exact V003 and V002 additive predecessors explain earlier fingerprints; existing nodes remain fixed.
         var precedingProfiles = new TreeMap<>(topology.profiles());
-        precedingProfiles.remove(GatewayPersistenceConfiguration.OUTBOX_MESSAGE_TABLE);
-        precedingProfiles.remove(GatewayPersistenceConfiguration.OUTBOX_HISTORY_TABLE);
+        GatewayPersistenceConfiguration.OUTBOX_TABLES.forEach(precedingProfiles::remove);
         Set<String> preceding = new LinkedHashSet<>();
         preceding.add(EgonColaShardingTopologyValidator.fingerprint(precedingProfiles, topology.schemas()));
         precedingProfiles.remove(GatewayPersistenceConfiguration.URL_EXPOSURE_TABLE);

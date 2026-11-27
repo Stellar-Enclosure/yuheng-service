@@ -160,6 +160,10 @@ public class GatewayPersistenceConfiguration implements SmartInitializingSinglet
     static final String URL_EXPOSURE_TABLE = "gateway_url_exposure_t0";
     static final String OUTBOX_MESSAGE_TABLE = "egon_cola_outbox_message";
     static final String OUTBOX_HISTORY_TABLE = "ddl_history";
+    static final String OUTBOX_QUEUE_MEMBER_TABLE = "egon_cola_outbox_queue_member";
+    static final String OUTBOX_QUEUE_LEASE_TABLE = "egon_cola_outbox_queue_lease";
+    static final List<String> OUTBOX_TABLES = List.of(OUTBOX_MESSAGE_TABLE, OUTBOX_HISTORY_TABLE,
+            OUTBOX_QUEUE_MEMBER_TABLE, OUTBOX_QUEUE_LEASE_TABLE);
     private static final List<String> CONTROL_BUSINESS_TABLES = List.of(
             "gateway_group", "gateway_release", "gateway_release_content",
             "gateway_idempotency_record", "gateway_audit_log");
@@ -201,8 +205,8 @@ public class GatewayPersistenceConfiguration implements SmartInitializingSinglet
                     && (table.shardingColumn() == null || table.shardingColumn().isBlank()
                         || "tenant_id".equals(table.shardingColumn()));
             boolean single = "SINGLE".equals(table.type()) && primary.logicalName().equals(table.dataSource())
-                    && ("public".equals(table.schema()) || (OUTBOX_MESSAGE_TABLE.equals(tableName)
-                        || OUTBOX_HISTORY_TABLE.equals(tableName)) && "egon_outbox".equals(table.schema()));
+                    && ("public".equals(table.schema())
+                        || OUTBOX_TABLES.contains(tableName) && "egon_outbox".equals(table.schema()));
             // Step 24 may supply the existing Components Outbox route; this does not add its dependency or schema.
             boolean outbox = "egon_cola_outbox_message".equals(tableName)
                     && "TECHNICAL_GROUP".equals(table.type()) && "egon_outbox".equals(table.schema())
@@ -224,7 +228,7 @@ public class GatewayPersistenceConfiguration implements SmartInitializingSinglet
         prepareUrlExposureControlTopology(properties);
         var primary = requireControlPrimary(properties);
         var tables = new LinkedHashMap<>(properties.getTables());
-        for (String name : List.of(OUTBOX_MESSAGE_TABLE, OUTBOX_HISTORY_TABLE)) {
+        for (String name : OUTBOX_TABLES) {
             var expected = new EgonColaShardingProperties.TableProperties("SINGLE", primary.logicalName(),
                     null, null, null, "egon_outbox");
             var existing = tables.get(name);
