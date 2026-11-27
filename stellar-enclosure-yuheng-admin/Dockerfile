@@ -1,23 +1,7 @@
-FROM eclipse-temurin:25-jre-jammy
-
-ARG APP_UID=10001
-ARG APP_GID=10001
-
-RUN groupadd --gid "${APP_GID}" yuheng \
-    && useradd --uid "${APP_UID}" --gid "${APP_GID}" \
-        --no-create-home --shell /usr/sbin/nologin yuheng
-
+FROM harbor.k8s.internal.egon.top/stage11-platform/temurin-jre@sha256:334f294a3edd3fc7c2a7b12ed0f4b3f43c2e9bd39de2867996b4ae6a652721bf
 WORKDIR /app
-COPY --chown=yuheng:yuheng \
-    target/stellar-enclosure-yuheng-admin-exec.jar \
-    /app/app.jar
-
-RUN mkdir -p /opt/stellar \
-    && java -Dloader.main=top.egon.cola.component.common.id.probe.WorkerProcessProbe \
-        -cp /app/app.jar org.springframework.boot.loader.launch.PropertiesLauncher write-script > /opt/stellar/probe \
-    && chmod 0555 /opt/stellar/probe
-
-USER yuheng
-EXPOSE 18080
-
-ENTRYPOINT ["sh", "-c", "exec java ${JAVA_OPTS} -jar /app/app.jar"]
+COPY --chown=10001:10001 app.jar /app/app.jar
+COPY --chown=10001:10001 probe /opt/stellar/probe
+USER 10001:10001
+EXPOSE 8080 9090
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

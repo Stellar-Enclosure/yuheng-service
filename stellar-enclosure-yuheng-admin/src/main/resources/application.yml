@@ -44,10 +44,25 @@ springdoc:
         - /api/v1/auth/bootstrap
 
 management:
+  tracing:
+    sampling:
+      probability: ${MANAGEMENT_TRACING_SAMPLING_PROBABILITY:0.1}
+    export:
+      otlp:
+        enabled: ${MANAGEMENT_TRACING_EXPORT_OTLP_ENABLED:true}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/traces}
+  server:
+    port: ${MANAGEMENT_SERVER_PORT:9090}
+    ssl:
+      enabled: false
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,prometheus
   endpoint:
     health:
       probes:
@@ -251,3 +266,8 @@ egon:
           state-file: ${YUHENG_REPORT_STATE_FILE:}
 
 management.endpoint.health.group.readiness.include: ["readinessState", "gatewayAdminAuditReadiness"]
+
+logging:
+  structured:
+    format:
+      console: ${LOGGING_STRUCTURED_FORMAT_CONSOLE:logstash}

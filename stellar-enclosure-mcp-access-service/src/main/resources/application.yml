@@ -31,16 +31,25 @@ server:
     connection-timeout: ${YUHENG_MCP_CONNECT_TIMEOUT:15s}
 
 management:
-  server:
-    port: ${YUHENG_MCP_ENGINE_MANAGEMENT_PORT:18085}
-  otlp:
+  tracing:
+    sampling:
+      probability: ${MANAGEMENT_TRACING_SAMPLING_PROBABILITY:0.1}
+    export:
+      otlp:
+        enabled: ${MANAGEMENT_TRACING_EXPORT_OTLP_ENABLED:true}
+  opentelemetry:
     tracing:
       export:
-        enabled: false
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/traces}
+  server:
+    port: ${MANAGEMENT_SERVER_PORT:${YUHENG_MCP_ENGINE_MANAGEMENT_PORT:9090}}
+    ssl:
+      enabled: false
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,prometheus
   endpoint:
     health:
       probes:
@@ -206,3 +215,8 @@ yuheng:
     expected-schema-version: ${YUHENG_PERSISTENCE_EXPECTED_SCHEMA_VERSION}
     expected-schema-sha256: ${YUHENG_PERSISTENCE_EXPECTED_SCHEMA_SHA256}
     managed-ddl-enabled: false
+
+logging:
+  structured:
+    format:
+      console: ${LOGGING_STRUCTURED_FORMAT_CONSOLE:logstash}
