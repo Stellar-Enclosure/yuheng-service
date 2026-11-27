@@ -195,6 +195,8 @@ egon:
               address: ${YUHENG_MCP_REDIS_ADDRESS:redis://127.0.0.1:6379}
               database: ${YUHENG_MCP_REDIS_DATABASE:0}
               password: ${YUHENG_MCP_REDIS_PASSWORD:}
+              username: ${YUHENG_MCP_REDIS_USERNAME:}
+              cluster-nodes: ${YUHENG_MCP_REDIS_CLUSTER_NODES:}
               key-prefix: ${YUHENG_MCP_REDIS_KEY_PREFIX:yuheng:mcp:}
               stream-max-length: ${YUHENG_MCP_STREAM_MAX_LENGTH:256}
 

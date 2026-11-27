@@ -42,6 +42,29 @@ class GatewayExposurePublicationConfigurationTest {
     private int fileSequence;
 
     @Test
+    void emptyBootstrapRequiresAnExplicitPinnedEmptyInventory() throws Exception {
+        Path empty = write(JSON.readTree("{\"schemaVersion\":\"1\",\"bindings\":[]}"));
+        configured(empty).run(context -> failure(context.getStartupFailure(), "SHAPE_INVALID"));
+        configured(empty).withPropertyValues(GatewayExposurePublicationConfiguration.EMPTY_BOOTSTRAP_PROPERTY + "=true")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    var configuration = context.getBean(GatewayExposurePublicationConfiguration.class);
+                    assertThat(configuration.isEmptyBootstrapInventory()).isTrue();
+                    assertThat(configuration.publicationBindings()).isEmpty();
+                    assertThat(configuration.gatewayHttpRouteBindingResolver().resolve(7L, 9L, "route", "operation"))
+                            .isEmpty();
+                });
+        new ApplicationContextRunner().withUserConfiguration(GatewayExposurePublicationConfiguration.class)
+                .withPropertyValues(GatewayExposurePublicationConfiguration.EMPTY_BOOTSTRAP_PROPERTY + "=true")
+                .run(context -> failure(context.getStartupFailure(), "EMPTY_BOOTSTRAP_PIN_REQUIRED"));
+        Path nonempty = write(inventory(binding("route-a", "readItems")));
+        configured(nonempty).withPropertyValues(GatewayExposurePublicationConfiguration.EMPTY_BOOTSTRAP_PROPERTY + "=true")
+                .run(context -> failure(context.getStartupFailure(), "SHAPE_INVALID"));
+        configured(empty).withPropertyValues(GatewayExposurePublicationConfiguration.EMPTY_BOOTSTRAP_PROPERTY + "=true",
+                SHA + "=" + "0".repeat(64)).run(context -> failure(context.getStartupFailure(), "DIGEST_MISMATCH"));
+    }
+
+    @Test
     void nativePublicationRequiresTheExplicitTrustedInventoryConfiguration() throws Exception {
         Class<?> configuration = Class.forName(CONFIGURATION);
         assertThat(configuration.getAnnotation(Configuration.class)).isNotNull();

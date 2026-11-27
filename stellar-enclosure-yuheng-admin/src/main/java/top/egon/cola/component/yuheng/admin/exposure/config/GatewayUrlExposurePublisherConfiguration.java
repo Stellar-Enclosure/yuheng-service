@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.availability.ApplicationAvailability;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -139,6 +140,8 @@ public class GatewayUrlExposurePublisherConfiguration {
         }
 
         @Bean(value = "gatewayKubernetesClient", destroyMethod = "close")
+        @ConditionalOnProperty(name = GatewayExposurePublicationConfiguration.EMPTY_BOOTSTRAP_PROPERTY,
+                havingValue = "false", matchIfMissing = true)
         GatewayKubernetesClient gatewayKubernetesClient(@Qualifier("gatewayUrlExposureRole") RoleEnum role,
                 @Qualifier(PROPERTIES) PublisherProperties properties,
                 @Qualifier("gatewayExposurePublicationConfiguration") GatewayExposurePublicationConfiguration inventory,
@@ -166,13 +169,18 @@ public class GatewayUrlExposurePublisherConfiguration {
         }
 
         @Bean("gatewayUrlExposureObservationService")
+        @ConditionalOnProperty(name = GatewayExposurePublicationConfiguration.EMPTY_BOOTSTRAP_PROPERTY,
+                havingValue = "false", matchIfMissing = true)
         GatewayUrlExposureObservationService gatewayUrlExposureObservationService(@Qualifier("gatewayProjectionClock") Clock clock,
                 @Qualifier("jacksonObjectMapper") ObjectMapper json,
-                @Qualifier("gatewayHttpRouteCompiler") GatewayHttpRouteCompiler compiler) {
-            return new GatewayUrlExposureObservationService(clock, json, compiler);
+                @Qualifier("gatewayHttpRouteCompiler") GatewayHttpRouteCompiler compiler,
+                @Value("${yuheng.admin.cilium.gateway-class-name:cilium}") String gatewayClassName) {
+            return new GatewayUrlExposureObservationService(clock, json, compiler, gatewayClassName);
         }
 
         @Bean("gatewayUrlExposureReconciler")
+        @ConditionalOnProperty(name = GatewayExposurePublicationConfiguration.EMPTY_BOOTSTRAP_PROPERTY,
+                havingValue = "false", matchIfMissing = true)
         GatewayUrlExposureReconciler gatewayUrlExposureReconciler(
                 @Qualifier("gatewayPersistenceContextComponent") GatewayPersistenceContextComponent context,
                 @Qualifier("mpGatewayUrlExposureRepository") GatewayUrlExposureRepository exposures,
@@ -190,10 +198,25 @@ public class GatewayUrlExposurePublisherConfiguration {
         }
 
         @Bean("gatewayUrlExposureWriter")
+        @ConditionalOnProperty(name = GatewayExposurePublicationConfiguration.EMPTY_BOOTSTRAP_PROPERTY,
+                havingValue = "false", matchIfMissing = true)
         ExposureDesiredStateDeliveryHandler gatewayUrlExposureWriter(
                 @Qualifier("gatewayPersistenceContextComponent") GatewayPersistenceContextComponent context,
                 @Qualifier("gatewayUrlExposureReconciler") GatewayUrlExposureReconciler reconciler) {
             return new ExposureDesiredStateDeliveryHandler(context, reconciler);
+        }
+
+        /** A fresh installation can poll its outbox while retaining zero Kubernetes route capabilities. */
+        @Bean("gatewayUrlExposureWriter")
+        @ConditionalOnProperty(name = GatewayExposurePublicationConfiguration.EMPTY_BOOTSTRAP_PROPERTY,
+                havingValue = "true")
+        Writer gatewayBootstrapExposureWriter(
+                @Qualifier("gatewayExposurePublicationConfiguration") GatewayExposurePublicationConfiguration inventory) {
+            if (!inventory.isEmptyBootstrapInventory() || !inventory.publicationBindings().isEmpty()) {
+                throw invalid("EMPTY_BOOTSTRAP_INVENTORY_REQUIRED");
+            }
+            return event -> top.egon.cola.component.outbox.delivery.DeliveryResult.permanentFailure(
+                    "YUHENG_EXPOSURE_BOOTSTRAP_NO_ROUTES", "This installation has no authorized dynamic routes");
         }
     }
 

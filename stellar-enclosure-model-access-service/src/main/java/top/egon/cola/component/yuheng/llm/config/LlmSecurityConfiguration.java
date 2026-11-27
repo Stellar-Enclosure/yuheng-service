@@ -1,5 +1,10 @@
 package top.egon.cola.component.yuheng.llm.config;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.actuate.autoconfigure.web.server.ConditionalOnManagementPort;
+import org.springframework.boot.actuate.autoconfigure.web.server.ManagementPortType;
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
+
 import lombok.extern.slf4j.Slf4j;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletOutputStream;
@@ -52,6 +57,21 @@ import top.egon.cola.platform.tianquan.shoubing.contract.IdpPrincipal;
 @Configuration(value = "llmSecurityConfiguration", proxyBeanMethods = false)
 @EnableConfigurationProperties(Rbac3StarterProperties.class)
 public class LlmSecurityConfiguration {
+
+    /** Exposes only the Prometheus endpoint on the dedicated management connector. */
+    @Bean("llmPrometheusSecurityFilterChain")
+    @Order(Ordered.HIGHEST_PRECEDENCE)
+    @ConditionalOnManagementPort(ManagementPortType.DIFFERENT)
+    SecurityFilterChain llmPrometheusSecurityFilterChain(HttpSecurity http,
+            @Value("${management.server.port}") int managementPort) throws Exception {
+        var prometheus = EndpointRequest.to("prometheus");
+        return http.securityMatcher(request -> request.getLocalPort() == managementPort
+                        && "GET".equals(request.getMethod()) && prometheus.matches(request))
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll())
+                .build();
+    }
+
 
     /** Host-owned business cache connection; authorization and revocation continue through their SQL authority clients. */
     @Bean(name = "redissonClient", destroyMethod = "shutdown")

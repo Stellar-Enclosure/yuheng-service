@@ -27,8 +27,9 @@ import top.egon.cola.component.outbox.autoconfigure.OutboxMpStorageProperties;
  * switch ({@code egon.cola.component.mybatis-plus.ddl.enabled}) must agree, otherwise startup is refused, because
  * enabling only one half yields the silent mismatch of "the schema was assumed to exist but never was created".
  *
- * 用法 / Usage: Admin 始终占用该扩展点；缺失或关闭 DDL 职责直接拒绝，不能退回默认工厂后才发现角色错误。
- * The Admin always owns this extension point and rejects missing/disabled ownership before datasource bootstrap.
+ * 用法 / Usage: Admin 始终占用该扩展点；迁移账号启用 DDL，运行账号关闭 DDL 并只读验证已安装的完整清单。
+ * The Admin always owns this extension point. Migration credentials enable DDL; runtime credentials disable DDL
+ * and verify the complete installed history using read-only queries before datasource bootstrap.
  */
 @Slf4j
 @Configuration(proxyBeanMethods = false)
@@ -60,14 +61,11 @@ public class GatewayManagedDdlConfiguration {
         if (managed.booleanValue() != mybatisPlusProperties.getDdl().isEnabled()) {
             throw new EgonColaMybatisPlusConfigurationException("MANAGED_DDL_FLAG_CONFLICT");
         }
-        if (!managed) {
-            throw new EgonColaMybatisPlusConfigurationException("MANAGED_DDL_ROLE_MISMATCH");
-        }
         if (mybatisPlusProperties.getDdl().isAutoMigrate()) {
             throw new EgonColaMybatisPlusConfigurationException("MANAGED_DDL_OWNER_CONFLICT");
         }
-        log.info("managed ddl ownership claimed for expected schema version {}",
-                persistenceProperties.getExpectedSchemaVersion());
+        log.info("managed schema preparation selected: migrate={} expectedVersion={}",
+                managed, persistenceProperties.getExpectedSchemaVersion());
         return new GatewayManagedDdlFactory(shardingProperties, objectMapper, persistenceProperties,
                 topologyValidator, ddlRunner, outboxInitializer, outboxStorage);
     }

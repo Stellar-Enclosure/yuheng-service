@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.LinkedHashSet;
 import java.util.TreeMap;
+import java.sql.SQLException;
 import javax.sql.DataSource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.shardingsphere.driver.api.yaml.YamlShardingSphereDataSourceFactory;
@@ -69,7 +70,9 @@ public final class GatewayManagedDdlFactory implements EgonColaShardingDataSourc
         // The legacy constructor supports non-running Step23 probes; latest runtime creation always needs the initializer.
         GatewayPersistenceConfiguration.prepareUrlExposureControlTopology(shardingProperties);
         if (outboxInitializer != null) {
-            if (outboxStorage == null || !outboxStorage.isAutoInitializeDdl() || outboxStorage.isMigrationMode()
+            if (outboxStorage == null
+                    || outboxStorage.isAutoInitializeDdl() != Boolean.TRUE.equals(persistenceProperties.getManagedDdlEnabled())
+                    || outboxStorage.isMigrationMode()
                     || !"sqlSessionFactory".equals(outboxStorage.getSqlSessionFactoryBeanName())
                     || !"db/egon-outbox-mp/manifest.json".equals(outboxStorage.getManifestResource())
                     || outboxStorage.getPreviousRouteFingerprints() == null || !outboxStorage.getPreviousRouteFingerprints().isEmpty()) {
@@ -88,6 +91,12 @@ public final class GatewayManagedDdlFactory implements EgonColaShardingDataSourc
 
     @Override
     public DataSource create(Map<String, DataSource> physical, byte[] yaml) throws Exception {
+        byte[] prepared = prepareSchema(physical, yaml);
+        return YamlShardingSphereDataSourceFactory.createDataSource(physical, prepared);
+    }
+
+    /** Prepares the same schema for a one-shot migration without starting the application or a logical datasource. */
+    public byte[] prepareSchema(Map<String, DataSource> physical, byte[] yaml) throws SQLException {
         // 期望版本/摘要先于拓扑与任何连接动作校验：配置错配是部署错误，不该表现为一次半途而废的 DDL 尝试。
         // The expected version/checksum is checked before the topology and any connection work: a mis-deployment is a
         // configuration error and must not surface as a half-executed DDL attempt.
@@ -98,12 +107,57 @@ public final class GatewayManagedDdlFactory implements EgonColaShardingDataSourc
         if (outboxInitializer == null) {
             throw new EgonColaMybatisPlusConfigurationException("URL_EXPOSURE_OUTBOX_INITIALIZER_REQUIRED");
         }
-        ddlRunner.run(targets(physical, topology, manifest)).stream()
-                .filter(result -> EgonColaDdlResult.StatusEnum.APPLIED.equals(result.status()))
-                .forEach(result -> log.info("managed ddl applied alias={} schema={} version={}",
-                        result.alias(), result.schema(), result.version()));
+        var targets = targets(physical, topology, manifest);
+        if (Boolean.TRUE.equals(persistenceProperties.getManagedDdlEnabled())) {
+            ddlRunner.run(targets).stream()
+                    .filter(result -> EgonColaDdlResult.StatusEnum.APPLIED.equals(result.status()))
+                    .forEach(result -> log.info("managed ddl applied alias={} schema={} version={}",
+                            result.alias(), result.schema(), result.version()));
+        } else {
+            for (var target : targets) {
+                verifyInstalledSchema(target);
+            }
+        }
         outboxInitializer.initialize(physical, topology.yaml());
-        return YamlShardingSphereDataSourceFactory.createDataSource(physical, topology.yaml());
+        return topology.yaml();
+    }
+
+    /** Runtime credentials only read history; a pending, changed or foreign schema must be migrated separately. */
+    static void verifyInstalledSchema(EgonColaDdlTargetBO target) throws SQLException {
+        try (var connection = target.dataSource().getConnection()) {
+            connection.setReadOnly(true);
+            connection.setAutoCommit(false);
+            try (var statement = connection.prepareStatement(
+                    "SELECT script,type,version,checksum,route_fingerprint,tenant_id FROM "
+                            + target.getDdlGenerator().getDdlHistory() + " ORDER BY version")) {
+                statement.setQueryTimeout(30);
+                try (var rows = statement.executeQuery()) {
+                    int installed = 0;
+                    String latestFingerprint = null;
+                    while (rows.next()) {
+                        if (installed >= target.manifest().scripts().size()) {
+                            throw new IllegalStateException("SCHEMA_HISTORY_MISMATCH");
+                        }
+                        var script = target.manifest().scripts().get(installed++);
+                        String fingerprint = rows.getString(5);
+                        if (!script.path().equals(rows.getString(1)) || !"SQL".equals(rows.getString(2))
+                                || !script.version().equals(rows.getString(3))
+                                || !script.sha256().equals(rows.getString(4)) || rows.getLong(6) != 0
+                                || !(target.routeFingerprint().equals(fingerprint)
+                                    || target.compatibleRouteFingerprints().contains(fingerprint))) {
+                            throw new IllegalStateException("SCHEMA_HISTORY_MISMATCH");
+                        }
+                        latestFingerprint = fingerprint;
+                    }
+                    if (installed != target.manifest().scripts().size()
+                            || !target.routeFingerprint().equals(latestFingerprint)) {
+                        throw new IllegalStateException("SCHEMA_MIGRATION_REQUIRED");
+                    }
+                }
+            } finally {
+                connection.rollback();
+            }
+        }
     }
 
     @Override

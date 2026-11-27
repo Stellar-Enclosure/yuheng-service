@@ -53,6 +53,25 @@ class GatewayUrlExposurePublisherConfigurationTest {
     private static final String ROLE = "yuheng.admin.exposure.role";
 
     @Test
+    void explicitEmptyBootstrapConstructsNoKubernetesTransportAndRejectsRouteDelivery() throws Exception {
+        byte[] bytes = "{\"schemaVersion\":\"1\",\"bindings\":[]}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        Path file = Files.write(directory.resolve("empty-bootstrap.json"), bytes);
+        publisher().withPropertyValues(GatewayExposurePublicationConfiguration.EMPTY_BOOTSTRAP_PROPERTY + "=true",
+                GatewayExposurePublicationConfiguration.FILE_PROPERTY + "=" + file,
+                GatewayExposurePublicationConfiguration.SHA256_PROPERTY + "="
+                        + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)))
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).doesNotHaveBean("gatewayKubernetesClient")
+                            .doesNotHaveBean("gatewayUrlExposureReconciler")
+                            .doesNotHaveBean("gatewayUrlExposureObservationService");
+                    var writer = context.getBean("gatewayUrlExposureWriter", GatewayUrlExposureOutboxDeliveryHandler.Writer.class);
+                    assertThat(writer.reconcile(null).kind()).isEqualTo(DeliveryResult.Kind.PERMANENT_FAILURE);
+                    assertThat(writer.reconcile(null).code()).isEqualTo("YUHENG_EXPOSURE_BOOTSTRAP_NO_ROUTES");
+                });
+    }
+
+    @Test
     void defaultAdminRetainsOneChannelButCannotClaimAfterCommit() throws Exception {
         var dispatcher = mock(OutboxDispatcher.class);
         runner(dispatcher, false).run(context -> {

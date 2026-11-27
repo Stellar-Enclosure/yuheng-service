@@ -42,6 +42,7 @@ public class GatewayExposurePublicationConfiguration {
 
     public static final String FILE_PROPERTY = "yuheng.admin.cilium.publication-inventory-file";
     public static final String SHA256_PROPERTY = "yuheng.admin.cilium.publication-inventory-sha256";
+    public static final String EMPTY_BOOTSTRAP_PROPERTY = "yuheng.admin.cilium.allow-empty-bootstrap-inventory";
     private static final int MAX_BYTES = 1_048_576;
     private static final int MAX_BINDINGS = 1024;
     private static final Set<String> SET_FIELDS = Set.of("approvedHostnames", "approvedMethods", "approvedPathPrefixes", "readyEndpointIds");
@@ -59,14 +60,18 @@ public class GatewayExposurePublicationConfiguration {
 
     private final Map<RouteKey, PublicationBinding> routes;
     private final Map<DomainBindingKey, PublicationDomainVO> domains;
+    private final boolean emptyBootstrapInventory;
 
     public GatewayExposurePublicationConfiguration(Environment environment) {
+        boolean bootstrap = environment.getProperty(EMPTY_BOOTSTRAP_PROPERTY, Boolean.class, false);
         String file = environment.getProperty(FILE_PROPERTY);
         String expectedSha256 = environment.getProperty(SHA256_PROPERTY);
         if (file == null && expectedSha256 == null) {
+            if (bootstrap) { throw invalid("EMPTY_BOOTSTRAP_PIN_REQUIRED"); }
             // History/status remain readable, while both native authority lookups stay unavailable.
             routes = Map.of();
             domains = Map.of();
+            emptyBootstrapInventory = false;
             return;
         }
         if (file == null || file.isBlank() || expectedSha256 == null || !expectedSha256.matches("[0-9a-f]{64}")) {
@@ -84,10 +89,12 @@ public class GatewayExposurePublicationConfiguration {
             verifyJson(document);
             InventoryVO inventory = JSON.treeToValue(document, InventoryVO.class);
             if (!"1".equals(inventory.schemaVersion()) || inventory.bindings() == null
-                    || inventory.bindings().isEmpty() || inventory.bindings().size() > MAX_BINDINGS) {
+                    || inventory.bindings().isEmpty() != bootstrap || inventory.bindings().size() > MAX_BINDINGS) {
                 throw invalid("SHAPE_INVALID");
             }
-            var validator = new GatewayHttpRouteCompiler(JSON);
+            var validator = new GatewayHttpRouteCompiler(JSON,
+                    environment.getProperty(GatewayHttpRouteCompiler.ROUTE_NAMESPACE_PROPERTY,
+                            GatewayHttpRouteCompiler.DEFAULT_ROUTE_NAMESPACE));
             Map<RouteKey, PublicationBinding> routeIndex = new HashMap<>();
             Map<DomainKey, PublicationDomainVO> views = new HashMap<>();
             Map<DomainBindingKey, PublicationDomainVO> domainIndex = new HashMap<>();
@@ -113,6 +120,7 @@ public class GatewayExposurePublicationConfiguration {
             }
             routes = Map.copyOf(routeIndex);
             domains = Map.copyOf(domainIndex);
+            emptyBootstrapInventory = bootstrap;
         } catch (InventoryException known) {
             throw known;
         } catch (IOException | NoSuchAlgorithmException | RuntimeException invalid) {
@@ -121,6 +129,11 @@ public class GatewayExposurePublicationConfiguration {
         } finally {
             if (bytes != null) { Arrays.fill(bytes, (byte) 0); }
         }
+    }
+
+    /** An explicitly pinned empty inventory authorizes no dynamic Kubernetes publication. */
+    public boolean isEmptyBootstrapInventory() {
+        return emptyBootstrapInventory;
     }
 
     /** Returns only the startup-frozen authority used by the publisher's exact Kubernetes allowlist. */
@@ -161,7 +174,7 @@ public class GatewayExposurePublicationConfiguration {
     private static void verifyJson(JsonNode node) throws IOException {
         if (node == null || !node.isObject() || !node.path("schemaVersion").isTextual()
                 || !"1".equals(node.path("schemaVersion").textValue()) || !node.path("bindings").isArray()
-                || node.path("bindings").isEmpty() || node.path("bindings").size() > MAX_BINDINGS) {
+                || node.path("bindings").size() > MAX_BINDINGS) {
             throw invalid("SHAPE_INVALID");
         }
         for (JsonNode binding : node.path("bindings")) {

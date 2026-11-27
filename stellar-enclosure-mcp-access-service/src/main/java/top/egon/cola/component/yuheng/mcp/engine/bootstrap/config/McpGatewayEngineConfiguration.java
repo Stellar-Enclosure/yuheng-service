@@ -250,15 +250,31 @@ public class McpGatewayEngineConfiguration {
             @Value(
                     "${egon.cola.component.yuheng.engine.mcp.redis."
                             + "password:}"
-            ) String password) {
+            ) String password,
+            @Value("${egon.cola.component.yuheng.engine.mcp.redis.username:}") String username,
+            @Value("${egon.cola.component.yuheng.engine.mcp.redis.cluster-nodes:}") String clusterNodes) {
+        return Redisson.create(redisConfiguration(address, database, password, username, clusterNodes));
+    }
+
+    static Config redisConfiguration(String address, int database, String password, String username, String clusterNodes) {
         Config config = new Config();
-        var server = config.useSingleServer()
-                .setAddress(address)
-                .setDatabase(database);
+        org.redisson.config.BaseConfig<?> server;
+        if (clusterNodes != null && !clusterNodes.isBlank()) {
+            if (database != 0) {
+                throw new IllegalArgumentException("MCP_REDIS_CLUSTER_DATABASE_ZERO_REQUIRED");
+            }
+            String[] nodes = java.util.Arrays.stream(clusterNodes.split(",")).map(String::strip).toArray(String[]::new);
+            server = config.useClusterServers().addNodeAddress(nodes);
+        } else {
+            server = config.useSingleServer().setAddress(address).setDatabase(database);
+        }
+        if (username != null && !username.isBlank()) {
+            server.setUsername(username);
+        }
         if (password != null && !password.isBlank()) {
             server.setPassword(password);
         }
-        return Redisson.create(config);
+        return config;
     }
 
     /** Reuses the host connection under Common cache's explicit integration name. */

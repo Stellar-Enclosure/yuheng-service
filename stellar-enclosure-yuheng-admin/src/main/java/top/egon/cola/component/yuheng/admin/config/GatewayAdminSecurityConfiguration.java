@@ -1,6 +1,13 @@
 package top.egon.cola.component.yuheng.admin.config;
 
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.actuate.autoconfigure.web.server.ConditionalOnManagementPort;
+import org.springframework.boot.actuate.autoconfigure.web.server.ManagementPortType;
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -44,6 +51,21 @@ import java.util.Map;
 @org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication(type = org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type.SERVLET)
 @EnableMethodSecurity
 public class GatewayAdminSecurityConfiguration {
+
+    /** Exposes only the Prometheus endpoint on the dedicated management connector. */
+    @Bean("gatewayAdminPrometheusSecurityFilterChain")
+    @Order(Ordered.HIGHEST_PRECEDENCE)
+    @ConditionalOnManagementPort(ManagementPortType.DIFFERENT)
+    SecurityFilterChain gatewayAdminPrometheusSecurityFilterChain(HttpSecurity http,
+            @Value("${management.server.port}") int managementPort) throws Exception {
+        var prometheus = EndpointRequest.to("prometheus");
+        return http.securityMatcher(request -> request.getLocalPort() == managementPort
+                        && "GET".equals(request.getMethod()) && prometheus.matches(request))
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll())
+                .build();
+    }
+
 
     /** Allows the management API to serve both Tianquan-Jianshen users and scoped publishers. */
     @Bean("gatewayAdminEndpointAuthenticationPolicy")

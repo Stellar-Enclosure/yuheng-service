@@ -192,10 +192,23 @@ class GatewayManagedDdlReplicaReplayTest {
     @Test
     void requiresAdminDdlOwnershipAndRejectsTheSecondGenericInitializerBeforeFactoryCreation() {
         assertAdminDdlFlags(null, true, false, "MANAGED_DDL_FLAG_REQUIRED");
-        assertAdminDdlFlags(false, false, false, "MANAGED_DDL_ROLE_MISMATCH");
         assertAdminDdlFlags(false, true, false, "MANAGED_DDL_FLAG_CONFLICT");
         assertAdminDdlFlags(true, false, false, "MANAGED_DDL_FLAG_CONFLICT");
         assertAdminDdlFlags(true, true, true, "MANAGED_DDL_OWNER_CONFLICT");
+    }
+
+    @Test
+    void runtimeCanDisableBothDdlOwnersWithoutInvokingTheRunner() {
+        var mybatis = new EgonColaMybatisPlusProperties();
+        mybatis.getDdl().setEnabled(false);
+        mybatis.getDdl().setAutoMigrate(false);
+        var persistence = new GatewayPersistenceProperties(1L, 2L, "test", "unused", "a".repeat(64), false);
+        var validator = mock(EgonColaShardingTopologyValidator.class);
+        var runner = mock(EgonColaPostgreDdlRunner.class);
+        assertThatCode(() -> new GatewayManagedDdlConfiguration().egonColaShardingLogicalDataSourceFactory(
+                properties(), mybatis, new ObjectMapper(), persistence, validator, runner, null, null))
+                .doesNotThrowAnyException();
+        verifyNoInteractions(validator, runner);
     }
 
     @Test

@@ -34,6 +34,23 @@ class GatewayHttpRouteCompilerTest {
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
     private final GatewayHttpRouteCompiler compiler = new GatewayHttpRouteCompiler(json);
 
+    @Test void deploymentNamespaceMustMatchBothTheRouteAndItsCrossNamespaceGrants() {
+        var testCompiler = new GatewayHttpRouteCompiler(json, "stellar-web-test");
+        var testBinding = mutate(binding(), PublicationBinding.class, node -> {
+            node.put("routeNamespace", "stellar-web-test");
+            node.path("backends").forEach(backend -> {
+                if (backend.hasNonNull("grant")) {
+                    ((ObjectNode) backend.path("grant")).put("fromNamespace", "stellar-web-test");
+                }
+            });
+        });
+        assertThat(testCompiler.compile(input(), testBinding).routeObject().at("/metadata/namespace").asText())
+                .isEqualTo("stellar-web-test");
+        rejected(() -> compiler.validateBinding(testBinding));
+        rejected(() -> testCompiler.validateBinding(binding()));
+        rejected(() -> new GatewayHttpRouteCompiler(json, "*"));
+    }
+
     @Test void nativeCompilerAdvertisesOnlyTheApprovedFrozenNorthProfile() throws Exception {
         Class<?> type = Class.forName("top.egon.cola.component.yuheng.admin.exposure.service.GatewayHttpRouteCompiler");
         assertThat(type.getField("SCHEMA_VERSION").get(null)).isEqualTo("cilium-exposure-v2");

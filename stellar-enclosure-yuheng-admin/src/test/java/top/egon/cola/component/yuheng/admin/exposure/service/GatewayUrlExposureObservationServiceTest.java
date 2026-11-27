@@ -44,6 +44,20 @@ class GatewayUrlExposureObservationServiceTest {
     private final GatewayUrlExposureObservationService service = new GatewayUrlExposureObservationService(Clock.fixed(NOW, ZoneOffset.UTC), JSON, new GatewayHttpRouteCompiler(JSON));
 
     @Test
+    void gatewayClassMustMatchTheExplicitDeploymentAuthority() {
+        Fixture fixture = fixture(GatewayUrlExposureStateEnum.OPEN, false);
+        ObjectNode gateway = fixture.actual().gateway().deepCopy();
+        ((ObjectNode) gateway.path("spec")).put("gatewayClassName", "cnpl-internal");
+        var actual = snapshot(fixture.actual(), gateway, fixture.actual().services(),
+                fixture.actual().referenceGrants(), fixture.actual().endpointSlices());
+        var configured = new GatewayUrlExposureObservationService(Clock.fixed(NOW, ZoneOffset.UTC), JSON,
+                new GatewayHttpRouteCompiler(JSON), "cnpl-internal");
+        assertThat(configured.preflight(fixture.row(), fixture.binding(), actual, proofs()).ready()).isTrue();
+        assertThat(service.preflight(fixture.row(), fixture.binding(), actual, proofs()).lastErrorCode())
+                .isEqualTo("GATEWAY_NOT_PROGRAMMED");
+    }
+
+    @Test
     void observationHasSeparatePreAttachAndAfterAttachBoundaries() throws Exception {
         Class<?> service = Class.forName("top.egon.cola.component.yuheng.admin.exposure.service.GatewayUrlExposureObservationService");
         assertThat(service.getConstructor(Clock.class, ObjectMapper.class, GatewayHttpRouteCompiler.class)).isNotNull();

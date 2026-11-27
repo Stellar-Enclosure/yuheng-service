@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.lang.Nullable;
 import top.egon.cola.component.yuheng.admin.exposure.domain.bo.GatewayUrlExposureBO;
 import top.egon.cola.component.yuheng.admin.exposure.domain.enums.GatewayUrlExposureStateEnum;
@@ -37,6 +38,11 @@ public final class GatewayUrlExposureObservationService {
     @NonNull @Qualifier("gatewayProjectionClock") private final Clock clock;
     @NonNull @Qualifier("jacksonObjectMapper") private final ObjectMapper mapper;
     @NonNull @Qualifier("gatewayHttpRouteCompiler") private final GatewayHttpRouteCompiler canonical;
+    @NonNull @Value("${yuheng.admin.cilium.gateway-class-name:cilium}") private final String gatewayClassName;
+
+    public GatewayUrlExposureObservationService(Clock clock, ObjectMapper mapper, GatewayHttpRouteCompiler canonical) {
+        this(clock, mapper, canonical, "cilium");
+    }
 
     /** Checks live prerequisites without requiring the route to be attached or business traffic to have passed. */
     public PreAttachResult preflight(GatewayUrlExposureBO row, @Nullable PublicationBinding binding,
@@ -140,7 +146,7 @@ public final class GatewayUrlExposureObservationService {
     private void requireLiveDependencies(GatewayUrlExposureBO row, PublicationBinding binding, KubernetesSnapshot actual) {
         JsonNode gateway = actual.gateway();
         if (!identity(gateway, "Gateway", row.getGatewayNamespace(), row.getGatewayName(), row.getGatewayUid(), null)
-                || !"cilium".equals(gateway.path("spec").path("gatewayClassName").asText()) || !gatewayProgrammed(row, gateway)) {
+                || !gatewayClassName.equals(gateway.path("spec").path("gatewayClassName").asText()) || !gatewayProgrammed(row, gateway)) {
             throw fail("GATEWAY_NOT_PROGRAMMED");
         }
         JsonNode listener = unique(gateway.path("spec").path("listeners"), "name", row.getListenerName());

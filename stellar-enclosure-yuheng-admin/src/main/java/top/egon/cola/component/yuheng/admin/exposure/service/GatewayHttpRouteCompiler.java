@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import top.egon.cola.component.yuheng.admin.exposure.repository.GatewayUrlExposureRepository.BindingVO;
 import top.egon.cola.component.yuheng.admin.exposure.repository.GatewayUrlExposureRepository.PublicationDomainVO;
@@ -50,6 +51,8 @@ public final class GatewayHttpRouteCompiler {
     public static final String COMPILER_VERSION = "2";
     public static final String AUTHORIZATION_PROFILE = "oauth2-resource-server-v1";
     public static final String CONTROLLER_NAME = "io.cilium/gateway-controller";
+    public static final String ROUTE_NAMESPACE_PROPERTY = "yuheng.admin.cilium.route-namespace";
+    public static final String DEFAULT_ROUTE_NAMESPACE = "yuheng-routes";
     public static final List<String> REMOVED_RETRY_HEADERS = List.of("x-envoy-retry-on", "x-envoy-retry-grpc-on",
             "x-envoy-max-retries", "x-envoy-retriable-header-names", "x-envoy-retriable-status-codes",
             "x-envoy-hedge-on-per-try-timeout", "x-envoy-upstream-rq-per-try-timeout-ms");
@@ -61,12 +64,20 @@ public final class GatewayHttpRouteCompiler {
     private static final Set<String> HTTP_METHODS = Set.of("GET", "HEAD", "POST", "PUT", "DELETE", "CONNECT", "OPTIONS", "TRACE", "PATCH", "*");
 
     private final ObjectMapper json;
+    private final String routeNamespace;
+
+    public GatewayHttpRouteCompiler(@Qualifier("jacksonObjectMapper") ObjectMapper json) {
+        this(json, DEFAULT_ROUTE_NAMESPACE);
+    }
 
     @Autowired
-    public GatewayHttpRouteCompiler(@Qualifier("jacksonObjectMapper") ObjectMapper json) {
+    public GatewayHttpRouteCompiler(@Qualifier("jacksonObjectMapper") ObjectMapper json,
+            @Value("${yuheng.admin.cilium.route-namespace:yuheng-routes}") String routeNamespace) {
         this.json = Objects.requireNonNull(json, "json").copy()
                 .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
                 .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
+        dnsLabel(routeNamespace, "routeNamespace");
+        this.routeNamespace = routeNamespace;
     }
 
     /** expectedDesiredGeneration is the generation this release commits, not a Kubernetes generation. */
@@ -226,7 +237,7 @@ public final class GatewayHttpRouteCompiler {
                 || !gateway.https443Verified() || !gateway.forwardedHeadersVerified()) throw invalid("gatewayBinding");
         dnsLabel(gateway.namespace(), "gatewayNamespace"); dnsSubdomain(gateway.name(), "gatewayName");
         dnsLabel(gateway.listenerName(), "listenerName"); bounded(gateway.uid(), 128, "gatewayUid");
-        if (!"yuheng-routes".equals(binding.routeNamespace())) throw invalid("routeNamespace");
+        if (!routeNamespace.equals(binding.routeNamespace())) throw invalid("routeNamespace");
         if (binding.approvedHostnames().isEmpty() || binding.approvedMethods().isEmpty()) throw invalid("approvedMatch");
         if (!AUTHORIZATION_PROFILE.equals(binding.authorization().profile()) || !binding.authorization().resourceServerVerified()) {
             throw invalid("backendAuthorization");

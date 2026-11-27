@@ -201,19 +201,30 @@ class YuhengAiConformanceTest {
         }
 
         assertThat(drivers).as("the runner is reached only through the approved extension point, never ad hoc")
-                .containsExactly("GatewayManagedDdlConfiguration.java", "GatewayManagedDdlFactory.java");
+                .containsExactly("GatewayManagedDdlConfiguration.java", "GatewayManagedDdlFactory.java",
+                        "GatewayPersistenceMigrationCli.java");
     }
 
     @Test
-    @DisplayName("AI 平面没有裸 JDBC/JPA/旧日期类型，也不读 ordinal")
+    @DisplayName("AI 业务通过MP持久化，受管DDL工厂仅用JDBC校验技术历史")
     void aiPlaneCarriesNoRawJdbcNoJpaNoLegacyDateApiAndNoOrdinal() throws IOException {
-        List<String> code = List.copyOf(aiPlaneSources().values());
+        Map<Path, String> sources = aiPlaneSources();
+        List<String> code = List.copyOf(sources.values());
 
         assertThat(code).as("the plane is persisted through MyBatis-Plus only")
                 .noneMatch(source -> source.contains("import javax.persistence")
                         || source.contains("import org.springframework.jdbc")
-                        || source.contains("import java.sql.")
                         || source.contains("JdbcTemplate"));
+        assertThat(sources.entrySet().stream().filter(entry -> entry.getValue().contains("import java.sql."))
+                .map(entry -> entry.getKey().getFileName().toString()).toList())
+                .as("only the existing managed schema factory reads physical technical metadata")
+                .containsExactly("GatewayManagedDdlFactory.java");
+        String metadataFactory = sources.entrySet().stream()
+                .filter(entry -> entry.getKey().getFileName().toString().equals("GatewayManagedDdlFactory.java"))
+                .findFirst().orElseThrow().getValue();
+        assertThat(metadataFactory).contains("connection.prepareStatement(", "statement.executeQuery()",
+                "connection.setReadOnly(true)", "connection.rollback()")
+                .doesNotContain(".executeUpdate(", ".execute(");
         assertThat(code).as("Rule 10: every date handle comes from java.time")
                 .noneMatch(source -> source.contains("import java.util.Date")
                         || source.contains("import java.util.Calendar")

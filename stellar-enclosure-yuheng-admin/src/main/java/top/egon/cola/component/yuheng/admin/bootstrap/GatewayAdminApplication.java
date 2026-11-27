@@ -47,6 +47,10 @@ public class GatewayAdminApplication {
      * @param args 参数 args；parameter args。
      */
     public static void main(String[] args) {
+        if (args.length > 0 && "migrate-only".equals(args[0])) {
+            top.egon.cola.component.yuheng.admin.config.GatewayPersistenceMigrationCli.run(args);
+            return;
+        }
         SpringApplication.run(GatewayAdminApplication.class, args);
     }
 }

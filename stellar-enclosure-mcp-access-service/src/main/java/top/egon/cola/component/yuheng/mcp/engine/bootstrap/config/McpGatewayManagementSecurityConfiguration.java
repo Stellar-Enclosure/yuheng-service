@@ -1,5 +1,12 @@
 package top.egon.cola.component.yuheng.mcp.engine.bootstrap.config;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.actuate.autoconfigure.web.server.ConditionalOnManagementPort;
+import org.springframework.boot.actuate.autoconfigure.web.server.ManagementPortType;
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -25,6 +32,21 @@ import org.springframework.security.web.SecurityFilterChain;
 @Configuration(value = "mcpGatewayManagementSecurityConfiguration", proxyBeanMethods = false)
 @EnableConfigurationProperties(McpGatewayManagementSecurityConfiguration.ProtocolAsyncProperties.class)
 public class McpGatewayManagementSecurityConfiguration {
+
+    /** Exposes only the Prometheus endpoint on the dedicated management connector. */
+    @Bean("mcpPrometheusSecurityFilterChain")
+    @Order(Ordered.HIGHEST_PRECEDENCE)
+    @ConditionalOnManagementPort(ManagementPortType.DIFFERENT)
+    SecurityFilterChain mcpPrometheusSecurityFilterChain(HttpSecurity http,
+            @Value("${management.server.port}") int managementPort) throws Exception {
+        var prometheus = EndpointRequest.to("prometheus");
+        return http.securityMatcher(request -> request.getLocalPort() == managementPort
+                        && "GET".equals(request.getMethod()) && prometheus.matches(request))
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll())
+                .build();
+    }
+
 
     private static final String MCP = "/mcp/{serverCode}";
     private static final String LEGACY = "/legacy/mcp/{serverCode}";
