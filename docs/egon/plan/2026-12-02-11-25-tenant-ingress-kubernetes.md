@@ -13,7 +13,7 @@
 | Source Requirement | 用户批准 Phase 4A，要求固定模板、乱序保护、停用排空、实际副本集合和隔离验证 |
 | Baseline Revision | d1df6150e51ba35241eb5cce69cb7cdbc55472c3 |
 | Implements Spec | [租户入口契约](../../../../platform-deploy/docs/egon/spec/2026-12-02-tenant-ingress-phase0/contract.md) |
-| Spec Status | Approved — Phase 1/2 交付已批准；当前用户明确授权 Phase 3 源码与隔离 PostgreSQL 开发验证 |
+| Spec Status | Approved — Phase 1–3 交付已批准；当前仅授权 Phase 4A 源码、本机依赖与隔离验证，Phase 4B 未授权 |
 | Spec Revision | tenant-ingress-phase0-v1，phase2-compat-v1，Phase 3 §5.1 及用户最新的 Phase 4A 批准 |
 | Effective Specs | [契约](../../../../platform-deploy/docs/egon/spec/2026-12-02-tenant-ingress-phase0/contract.md)，[固定模板](../../../../platform-deploy/docs/egon/spec/2026-12-02-tenant-ingress-phase0/httproute.template.yaml)，[4B 前置](../../../../platform-deploy/evidence/pve-test/2026-12-02-tenant-ingress-phase3/phase4-prerequisites.md) |
 | Depends On Plans | None |
@@ -27,7 +27,7 @@
 
 ## 2. Target Spec and Effective Design
 
-落实已批准契约 §2、§4.2、§6、§7 及最新用户授权。完整环境的作用域及值见 [前置清单](../../../../platform-deploy/evidence/pve-test/2026-12-02-tenant-ingress-phase3/phase4-prerequisites.md)。本计划只实现 Kubernetes 侧边界，运行装配和环境执行属于独立交付步骤。契约历史标题的 Phase 3 授权记录仅为当时文档元数据，Phase 4A 的真实授权来自最新用户消息。
+落实已批准契约 §2、§4.2、§6、§7 及最新用户授权。完整环境的作用域及值见 [前置清单](../../../../platform-deploy/evidence/pve-test/2026-12-02-tenant-ingress-phase3/phase4-prerequisites.md)。本计划只实现 Kubernetes 侧边界，运行装配和环境执行属于独立交付步骤。在根更新主契约阶段授权元数据后同步 Plan 的 Spec Status，无实施范围变化。
 
 ## 3. Effective Requirements and Acceptance
 
