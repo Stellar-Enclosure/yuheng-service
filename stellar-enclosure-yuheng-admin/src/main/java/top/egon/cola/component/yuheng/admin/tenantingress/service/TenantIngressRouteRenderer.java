@@ -53,9 +53,9 @@ public final class TenantIngressRouteRenderer {
     private static final Set<String> WEB_APPS = Set.of("portal", "tianquan-jianshen", "yuheng", "tianshu");
     private static final Set<String> BACKEND_NAMESPACES = Set.of("stellar-web-test", "stellar-platform-test",
             "stellar-permission-test", "stellar-apps-test");
-    private static final GatewayKey GATEWAY = new GatewayKey("stellar-web-test", "stellar-test-gw", "tenant-entry-https");
+    static final GatewayKey GATEWAY = new GatewayKey("stellar-web-test", "stellar-test-gw", "tenant-entry-https");
     private static final String TEMPLATE = "/tenant-ingress/httproute.template.yaml";
-    private static final String TEMPLATE_SHA = "aefa460f8ca806bbb1ef307cea9d2563ea1587e9b8d5c055773a604739790cfb";
+    private static final String TEMPLATE_CHECKSUM = "/tenant-ingress/httproute.template.sha256";
     private static final String SEED = "render-seed";
     private static final int MAX_TEMPLATE_BYTES = 64 * 1024;
 
@@ -106,7 +106,7 @@ public final class TenantIngressRouteRenderer {
             if (child != null && !release.applications().contains(child)) continue;
             ObjectNode route = buildRoute(fixedTemplates().get(suffix), suffix, release, namespace, host);
             backends.addAll(backends(route.path("spec")));
-            routes.put(suffix, new RouteArtifactBO(suffix, release, route));
+            routes.put(suffix, new FixedRouteArtifactBO(suffix, release, route));
         }
         Set<BackendBO> leaseBackends = backends.stream().filter(backend -> backend.port() == LEASE_PORT)
                 .collect(Collectors.toUnmodifiableSet());
@@ -162,10 +162,13 @@ public final class TenantIngressRouteRenderer {
     }
 
     private Map<String, ObjectNode> readTemplates() {
-        try (var stream = TenantIngressRouteRenderer.class.getResourceAsStream(TEMPLATE)) {
-            if (stream == null) throw new IllegalArgumentException();
+        try (var stream = TenantIngressRouteRenderer.class.getResourceAsStream(TEMPLATE);
+             var checksum = TenantIngressRouteRenderer.class.getResourceAsStream(TEMPLATE_CHECKSUM)) {
+            if (stream == null || checksum == null) throw new IllegalArgumentException();
             byte[] bytes = stream.readNBytes(MAX_TEMPLATE_BYTES + 1);
-            if (bytes.length > MAX_TEMPLATE_BYTES || !TEMPLATE_SHA.equals(sha256(bytes))) throw new IllegalArgumentException();
+            String expected = new String(checksum.readNBytes(66), StandardCharsets.US_ASCII);
+            if (bytes.length > MAX_TEMPLATE_BYTES || !expected.matches("[0-9a-f]{64}\\n")
+                    || !expected.substring(0, 64).equals(sha256(bytes))) throw new IllegalArgumentException();
             String source = new String(bytes, StandardCharsets.UTF_8)
                     .replace("${TENANT_CODE}", SEED).replace("${TENANT_ID}", "1").replace("${REVISION}", "1");
             var options = new LoaderOptions();
@@ -260,19 +263,14 @@ public final class TenantIngressRouteRenderer {
     }
 
     /** Opaque capability accepted by the tenant-only writer. Only the fixed renderer can construct it. */
-    public static final class RouteArtifactBO {
-        private final String suffix;
-        private final ReleaseBO release;
-        private final ObjectNode document;
+    public sealed interface RouteArtifactBO permits FixedRouteArtifactBO {
+        String suffix();
+        ReleaseBO release();
+        ObjectNode document();
+    }
 
-        private RouteArtifactBO(String suffix, ReleaseBO release, ObjectNode document) {
-            this.suffix = suffix;
-            this.release = release;
-            this.document = document.deepCopy();
-        }
-
-        public String suffix() { return suffix; }
-        public ReleaseBO release() { return release; }
-        public ObjectNode document() { return document.deepCopy(); }
+    private record FixedRouteArtifactBO(String suffix, ReleaseBO release, ObjectNode document) implements RouteArtifactBO {
+        private FixedRouteArtifactBO { document = document.deepCopy(); }
+        @Override public ObjectNode document() { return document.deepCopy(); }
     }
 }
