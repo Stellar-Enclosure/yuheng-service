@@ -1,0 +1,653 @@
+# Phase 0 design attachment. Render with ReleaseRevision inputs; do not deploy from docs.
+# One set of six stable-name HTTPRoutes per tenant. Updating REVISION changes their headers in place.
+# Gateway prerequisites belong to the cluster owner. Exact hostnames keep the wildcard listener scoped.
+# Existing *.test routes and SERVICE issuers are outside this template. The entryHeaders anchor is local to each Route.
+# Full four-app fixture. Publisher removes explicitly disabled application Routes and associated popup rules.
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ${TENANT_CODE}-entry
+  namespace: stellar-tenant-entry-test
+spec:
+  parentRefs:
+  - name: stellar-test-gw
+    namespace: stellar-web-test
+    sectionName: tenant-entry-https
+  hostnames:
+  - ${TENANT_CODE}.stellar.k8s.internal.egon.top
+  rules:
+  - matches:
+    - {path: {type: Exact, value: /}, method: GET}
+    - {path: {type: Exact, value: /}, method: HEAD}
+    - {path: {type: Exact, value: /protal}, method: GET}
+    - {path: {type: Exact, value: /protal}, method: HEAD}
+    - {path: {type: Exact, value: /protal/}, method: GET}
+    - {path: {type: Exact, value: /protal/}, method: HEAD}
+    filters:
+    - type: RequestRedirect
+      requestRedirect:
+        path: {type: ReplaceFullPath, replaceFullPath: /portal/}
+        statusCode: 302
+  - matches:
+    - {path: {type: Exact, value: /auth/oidc/child-popup/tianquan-jianshen/jianshen-path-v1}, method: GET}
+    - {path: {type: Exact, value: /auth/oidc/child-popup/tianquan-jianshen/jianshen-path-v1}, method: HEAD}
+    filters:
+    - type: RequestRedirect
+      requestRedirect:
+        path: {type: ReplaceFullPath, replaceFullPath: /portal/auth/oidc/child-popup/tianquan-jianshen/jianshen-path-v1}
+        statusCode: 302
+    - type: ResponseHeaderModifier
+      responseHeaderModifier:
+        set:
+        - {name: Cache-Control, value: no-store}
+        - {name: Referrer-Policy, value: no-referrer}
+  - matches:
+    - {path: {type: Exact, value: /auth/oidc/child-popup/yuheng/yuheng-path-v1}, method: GET}
+    - {path: {type: Exact, value: /auth/oidc/child-popup/yuheng/yuheng-path-v1}, method: HEAD}
+    filters:
+    - type: RequestRedirect
+      requestRedirect:
+        path: {type: ReplaceFullPath, replaceFullPath: /portal/auth/oidc/child-popup/yuheng/yuheng-path-v1}
+        statusCode: 302
+    - type: ResponseHeaderModifier
+      responseHeaderModifier:
+        set:
+        - {name: Cache-Control, value: no-store}
+        - {name: Referrer-Policy, value: no-referrer}
+  - matches:
+    - {path: {type: Exact, value: /auth/oidc/child-popup/tianshu/tianshu-path-v1}, method: GET}
+    - {path: {type: Exact, value: /auth/oidc/child-popup/tianshu/tianshu-path-v1}, method: HEAD}
+    filters:
+    - type: RequestRedirect
+      requestRedirect:
+        path: {type: ReplaceFullPath, replaceFullPath: /portal/auth/oidc/child-popup/tianshu/tianshu-path-v1}
+        statusCode: 302
+    - type: ResponseHeaderModifier
+      responseHeaderModifier:
+        set:
+        - {name: Cache-Control, value: no-store}
+        - {name: Referrer-Policy, value: no-referrer}
+  - matches:
+    - {path: {type: PathPrefix, value: /}}
+    filters:
+    - type: RequestHeaderModifier
+      requestHeaderModifier:
+        set:
+        - {name: X-Stellar-Tenant-Id, value: '${TENANT_ID}'}
+        - {name: X-Stellar-App-Code, value: portal}
+        - {name: X-Stellar-Entry-Revision, value: '${REVISION}'}
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /internal/public/tenant-ingress/reject}
+    backendRefs:
+    - {name: tianshu-admin-tenant-entry, namespace: stellar-platform-test, port: 18128}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ${TENANT_CODE}-portal
+  namespace: stellar-tenant-entry-test
+spec:
+  parentRefs:
+  - name: stellar-test-gw
+    namespace: stellar-web-test
+    sectionName: tenant-entry-https
+  hostnames:
+  - ${TENANT_CODE}.stellar.k8s.internal.egon.top
+  rules:
+  - matches:
+    - {path: {type: Exact, value: /portal}, method: GET}
+    - {path: {type: Exact, value: /portal}, method: HEAD}
+    filters:
+    - type: RequestRedirect
+      requestRedirect:
+        path: {type: ReplaceFullPath, replaceFullPath: /portal/}
+        statusCode: 302
+  - matches:
+    - {path: {type: Exact, value: /portal/config.js}, method: GET}
+    - {path: {type: Exact, value: /portal/config.js}, method: HEAD}
+    filters:
+    - &entryHeaders
+      type: RequestHeaderModifier
+      requestHeaderModifier:
+        set:
+        - {name: X-Stellar-Tenant-Id, value: '${TENANT_ID}'}
+        - {name: X-Stellar-App-Code, value: portal}
+        - {name: X-Stellar-Entry-Revision, value: '${REVISION}'}
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /internal/public/tenant-ingress/config/portal.js}
+    backendRefs:
+    - {name: tianshu-admin-tenant-entry, namespace: stellar-platform-test, port: 18128}
+  - matches:
+    - {path: {type: PathPrefix, value: /portal/internal}}
+    - {path: {type: PathPrefix, value: /portal/actuator}}
+    - {path: {type: PathPrefix, value: /portal/.well-known}}
+    - {path: {type: PathPrefix, value: /portal/oauth2}}
+    - {path: {type: PathPrefix, value: /portal/auth}}
+    - {path: {type: PathPrefix, value: /portal/config.js}}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /internal/public/tenant-ingress/reject}
+    backendRefs:
+    - {name: tianshu-admin-tenant-entry, namespace: stellar-platform-test, port: 18128}
+  - matches:
+    - {path: {type: Exact, value: /portal/auth/oidc/callback/portal-path-v1}, method: GET}
+    - {path: {type: Exact, value: /portal/auth/oidc/callback/portal-path-v1}, method: HEAD}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /auth/oidc/callback/portal-path-v1}
+    backendRefs:
+    - {name: portal-web-path, namespace: stellar-web-test, port: 8080}
+  - matches:
+    - {path: {type: Exact, value: /portal/auth/oidc/popup/portal-path-v1}, method: GET}
+    - {path: {type: Exact, value: /portal/auth/oidc/popup/portal-path-v1}, method: HEAD}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /auth/oidc/popup/portal-path-v1}
+    backendRefs:
+    - {name: portal-web-path, namespace: stellar-web-test, port: 8080}
+  - matches:
+    - {path: {type: Exact, value: /portal/auth/oidc/child-popup/tianquan-jianshen/jianshen-path-v1}, method: GET}
+    - {path: {type: Exact, value: /portal/auth/oidc/child-popup/tianquan-jianshen/jianshen-path-v1}, method: HEAD}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /auth/oidc/child-popup/tianquan-jianshen/jianshen-path-v1}
+    backendRefs:
+    - {name: portal-web-path, namespace: stellar-web-test, port: 8080}
+  - matches:
+    - {path: {type: Exact, value: /portal/auth/oidc/child-popup/yuheng/yuheng-path-v1}, method: GET}
+    - {path: {type: Exact, value: /portal/auth/oidc/child-popup/yuheng/yuheng-path-v1}, method: HEAD}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /auth/oidc/child-popup/yuheng/yuheng-path-v1}
+    backendRefs:
+    - {name: portal-web-path, namespace: stellar-web-test, port: 8080}
+  - matches:
+    - {path: {type: Exact, value: /portal/auth/oidc/child-popup/tianshu/tianshu-path-v1}, method: GET}
+    - {path: {type: Exact, value: /portal/auth/oidc/child-popup/tianshu/tianshu-path-v1}, method: HEAD}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /auth/oidc/child-popup/tianshu/tianshu-path-v1}
+    backendRefs:
+    - {name: portal-web-path, namespace: stellar-web-test, port: 8080}
+  - matches:
+    - {path: {type: Exact, value: /portal/api/v1/portal/applications}}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /api/v1/portal/applications}
+    backendRefs:
+    - {name: tianquan-jianshen-tenant-entry, namespace: stellar-permission-test, port: 18128}
+  - matches:
+    - {path: {type: Exact, value: /portal/api/v1/portal/profile}}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /api/v1/portal/profile}
+    backendRefs:
+    - {name: tianquan-shoubing-tenant-entry, namespace: stellar-permission-test, port: 18128}
+  - matches:
+    - {path: {type: PathPrefix, value: /portal/api/v1/portal/files/avatar}}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplacePrefixMatch, replacePrefixMatch: /api/v1/portal/files/avatar}
+    backendRefs:
+    - {name: yaoguang-tenant-entry, namespace: stellar-apps-test, port: 18128}
+  - matches:
+    - {path: {type: PathPrefix, value: /portal/api}}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /internal/public/tenant-ingress/reject}
+    backendRefs:
+    - {name: tianshu-admin-tenant-entry, namespace: stellar-platform-test, port: 18128}
+  - matches:
+    - {path: {type: PathPrefix, value: /portal}, method: GET}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplacePrefixMatch, replacePrefixMatch: /}
+    backendRefs:
+    - {name: portal-web-path, namespace: stellar-web-test, port: 8080}
+  - matches:
+    - {path: {type: PathPrefix, value: /portal}, method: HEAD}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplacePrefixMatch, replacePrefixMatch: /}
+    backendRefs:
+    - {name: portal-web-path, namespace: stellar-web-test, port: 8080}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ${TENANT_CODE}-jianshen
+  namespace: stellar-tenant-entry-test
+spec:
+  parentRefs:
+  - name: stellar-test-gw
+    namespace: stellar-web-test
+    sectionName: tenant-entry-https
+  hostnames:
+  - ${TENANT_CODE}.stellar.k8s.internal.egon.top
+  rules:
+  - matches:
+    - {path: {type: Exact, value: /jianshen}, method: GET}
+    - {path: {type: Exact, value: /jianshen}, method: HEAD}
+    filters:
+    - type: RequestRedirect
+      requestRedirect:
+        path: {type: ReplaceFullPath, replaceFullPath: /jianshen/}
+        statusCode: 302
+  - matches:
+    - {path: {type: Exact, value: /jianshen/config.js}, method: GET}
+    - {path: {type: Exact, value: /jianshen/config.js}, method: HEAD}
+    filters:
+    - &entryHeaders
+      type: RequestHeaderModifier
+      requestHeaderModifier:
+        set:
+        - {name: X-Stellar-Tenant-Id, value: '${TENANT_ID}'}
+        - {name: X-Stellar-App-Code, value: tianquan-jianshen}
+        - {name: X-Stellar-Entry-Revision, value: '${REVISION}'}
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /internal/public/tenant-ingress/config/jianshen.js}
+    backendRefs:
+    - {name: tianshu-admin-tenant-entry, namespace: stellar-platform-test, port: 18128}
+  - matches:
+    - {path: {type: PathPrefix, value: /jianshen/internal}}
+    - {path: {type: PathPrefix, value: /jianshen/actuator}}
+    - {path: {type: PathPrefix, value: /jianshen/.well-known}}
+    - {path: {type: PathPrefix, value: /jianshen/oauth2}}
+    - {path: {type: PathPrefix, value: /jianshen/auth}}
+    - {path: {type: PathPrefix, value: /jianshen/config.js}}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /internal/public/tenant-ingress/reject}
+    backendRefs:
+    - {name: tianshu-admin-tenant-entry, namespace: stellar-platform-test, port: 18128}
+  - matches:
+    - {path: {type: Exact, value: /jianshen/auth/standalone/jianshen-path-v1}, method: GET}
+    - {path: {type: Exact, value: /jianshen/auth/standalone/jianshen-path-v1}, method: HEAD}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /auth/standalone/jianshen-path-v1}
+    backendRefs:
+    - {name: tianquan-jianshen-web-path, namespace: stellar-web-test, port: 8080}
+  - matches:
+    - {path: {type: Exact, value: /jianshen/auth/oidc/callback/jianshen-path-v1}, method: GET}
+    - {path: {type: Exact, value: /jianshen/auth/oidc/callback/jianshen-path-v1}, method: HEAD}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /auth/oidc/callback/jianshen-path-v1}
+    backendRefs:
+    - {name: tianquan-jianshen-web-path, namespace: stellar-web-test, port: 8080}
+  - matches:
+    - {path: {type: Exact, value: /jianshen/auth/oidc/popup/jianshen-path-v1}, method: GET}
+    - {path: {type: Exact, value: /jianshen/auth/oidc/popup/jianshen-path-v1}, method: HEAD}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /auth/oidc/popup/jianshen-path-v1}
+    backendRefs:
+    - {name: tianquan-jianshen-web-path, namespace: stellar-web-test, port: 8080}
+  - matches:
+    - {path: {type: PathPrefix, value: /jianshen/api}}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplacePrefixMatch, replacePrefixMatch: /api}
+    backendRefs:
+    - {name: tianquan-jianshen-tenant-entry, namespace: stellar-permission-test, port: 18128}
+  - matches:
+    - {path: {type: PathPrefix, value: /jianshen}, method: GET}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplacePrefixMatch, replacePrefixMatch: /}
+    backendRefs:
+    - {name: tianquan-jianshen-web-path, namespace: stellar-web-test, port: 8080}
+  - matches:
+    - {path: {type: PathPrefix, value: /jianshen}, method: HEAD}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplacePrefixMatch, replacePrefixMatch: /}
+    backendRefs:
+    - {name: tianquan-jianshen-web-path, namespace: stellar-web-test, port: 8080}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ${TENANT_CODE}-yuheng
+  namespace: stellar-tenant-entry-test
+spec:
+  parentRefs:
+  - name: stellar-test-gw
+    namespace: stellar-web-test
+    sectionName: tenant-entry-https
+  hostnames:
+  - ${TENANT_CODE}.stellar.k8s.internal.egon.top
+  rules:
+  - matches:
+    - {path: {type: Exact, value: /yuheng}, method: GET}
+    - {path: {type: Exact, value: /yuheng}, method: HEAD}
+    filters:
+    - type: RequestRedirect
+      requestRedirect:
+        path: {type: ReplaceFullPath, replaceFullPath: /yuheng/}
+        statusCode: 302
+  - matches:
+    - {path: {type: Exact, value: /yuheng/config.js}, method: GET}
+    - {path: {type: Exact, value: /yuheng/config.js}, method: HEAD}
+    filters:
+    - &entryHeaders
+      type: RequestHeaderModifier
+      requestHeaderModifier:
+        set:
+        - {name: X-Stellar-Tenant-Id, value: '${TENANT_ID}'}
+        - {name: X-Stellar-App-Code, value: yuheng}
+        - {name: X-Stellar-Entry-Revision, value: '${REVISION}'}
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /internal/public/tenant-ingress/config/yuheng.js}
+    backendRefs:
+    - {name: tianshu-admin-tenant-entry, namespace: stellar-platform-test, port: 18128}
+  - matches:
+    - {path: {type: PathPrefix, value: /yuheng/internal}}
+    - {path: {type: PathPrefix, value: /yuheng/actuator}}
+    - {path: {type: PathPrefix, value: /yuheng/.well-known}}
+    - {path: {type: PathPrefix, value: /yuheng/oauth2}}
+    - {path: {type: PathPrefix, value: /yuheng/auth}}
+    - {path: {type: PathPrefix, value: /yuheng/config.js}}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /internal/public/tenant-ingress/reject}
+    backendRefs:
+    - {name: tianshu-admin-tenant-entry, namespace: stellar-platform-test, port: 18128}
+  - matches:
+    - {path: {type: Exact, value: /yuheng/auth/standalone/yuheng-path-v1}, method: GET}
+    - {path: {type: Exact, value: /yuheng/auth/standalone/yuheng-path-v1}, method: HEAD}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /auth/standalone/yuheng-path-v1}
+    backendRefs:
+    - {name: yuheng-web-path, namespace: stellar-web-test, port: 8080}
+  - matches:
+    - {path: {type: Exact, value: /yuheng/auth/oidc/callback/yuheng-path-v1}, method: GET}
+    - {path: {type: Exact, value: /yuheng/auth/oidc/callback/yuheng-path-v1}, method: HEAD}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /auth/oidc/callback/yuheng-path-v1}
+    backendRefs:
+    - {name: yuheng-web-path, namespace: stellar-web-test, port: 8080}
+  - matches:
+    - {path: {type: Exact, value: /yuheng/auth/oidc/popup/yuheng-path-v1}, method: GET}
+    - {path: {type: Exact, value: /yuheng/auth/oidc/popup/yuheng-path-v1}, method: HEAD}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /auth/oidc/popup/yuheng-path-v1}
+    backendRefs:
+    - {name: yuheng-web-path, namespace: stellar-web-test, port: 8080}
+  - matches:
+    - {path: {type: PathPrefix, value: /yuheng/api}}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplacePrefixMatch, replacePrefixMatch: /api}
+    backendRefs:
+    - {name: yuheng-admin-tenant-entry, namespace: stellar-platform-test, port: 18128}
+  - matches:
+    - {path: {type: PathPrefix, value: /yuheng}, method: GET}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplacePrefixMatch, replacePrefixMatch: /}
+    backendRefs:
+    - {name: yuheng-web-path, namespace: stellar-web-test, port: 8080}
+  - matches:
+    - {path: {type: PathPrefix, value: /yuheng}, method: HEAD}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplacePrefixMatch, replacePrefixMatch: /}
+    backendRefs:
+    - {name: yuheng-web-path, namespace: stellar-web-test, port: 8080}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ${TENANT_CODE}-tianshu
+  namespace: stellar-tenant-entry-test
+spec:
+  parentRefs:
+  - name: stellar-test-gw
+    namespace: stellar-web-test
+    sectionName: tenant-entry-https
+  hostnames:
+  - ${TENANT_CODE}.stellar.k8s.internal.egon.top
+  rules:
+  - matches:
+    - {path: {type: Exact, value: /tianshu}, method: GET}
+    - {path: {type: Exact, value: /tianshu}, method: HEAD}
+    filters:
+    - type: RequestRedirect
+      requestRedirect:
+        path: {type: ReplaceFullPath, replaceFullPath: /tianshu/}
+        statusCode: 302
+  - matches:
+    - {path: {type: Exact, value: /tianshu/config.js}, method: GET}
+    - {path: {type: Exact, value: /tianshu/config.js}, method: HEAD}
+    filters:
+    - &entryHeaders
+      type: RequestHeaderModifier
+      requestHeaderModifier:
+        set:
+        - {name: X-Stellar-Tenant-Id, value: '${TENANT_ID}'}
+        - {name: X-Stellar-App-Code, value: tianshu}
+        - {name: X-Stellar-Entry-Revision, value: '${REVISION}'}
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /internal/public/tenant-ingress/config/tianshu.js}
+    backendRefs:
+    - {name: tianshu-admin-tenant-entry, namespace: stellar-platform-test, port: 18128}
+  - matches:
+    - {path: {type: PathPrefix, value: /tianshu/internal}}
+    - {path: {type: PathPrefix, value: /tianshu/actuator}}
+    - {path: {type: PathPrefix, value: /tianshu/.well-known}}
+    - {path: {type: PathPrefix, value: /tianshu/oauth2}}
+    - {path: {type: PathPrefix, value: /tianshu/auth}}
+    - {path: {type: PathPrefix, value: /tianshu/config.js}}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /internal/public/tenant-ingress/reject}
+    backendRefs:
+    - {name: tianshu-admin-tenant-entry, namespace: stellar-platform-test, port: 18128}
+  - matches:
+    - {path: {type: Exact, value: /tianshu/auth/oidc/callback/tianshu-path-v1}, method: GET}
+    - {path: {type: Exact, value: /tianshu/auth/oidc/callback/tianshu-path-v1}, method: HEAD}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /auth/oidc/callback/tianshu-path-v1}
+    backendRefs:
+    - {name: tianshu-web-path, namespace: stellar-web-test, port: 8080}
+  - matches:
+    - {path: {type: Exact, value: /tianshu/auth/oidc/popup/tianshu-path-v1}, method: GET}
+    - {path: {type: Exact, value: /tianshu/auth/oidc/popup/tianshu-path-v1}, method: HEAD}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /auth/oidc/popup/tianshu-path-v1}
+    backendRefs:
+    - {name: tianshu-web-path, namespace: stellar-web-test, port: 8080}
+  - matches:
+    - {path: {type: PathPrefix, value: /tianshu/api}}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplacePrefixMatch, replacePrefixMatch: /api}
+    backendRefs:
+    - {name: tianshu-admin-tenant-entry, namespace: stellar-platform-test, port: 18128}
+  - matches:
+    - {path: {type: PathPrefix, value: /tianshu}, method: GET}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplacePrefixMatch, replacePrefixMatch: /}
+    backendRefs:
+    - {name: tianshu-web-path, namespace: stellar-web-test, port: 8080}
+  - matches:
+    - {path: {type: PathPrefix, value: /tianshu}, method: HEAD}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplacePrefixMatch, replacePrefixMatch: /}
+    backendRefs:
+    - {name: tianshu-web-path, namespace: stellar-web-test, port: 8080}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ${TENANT_CODE}-auth
+  namespace: stellar-tenant-entry-test
+spec:
+  parentRefs:
+  - name: stellar-test-gw
+    namespace: stellar-web-test
+    sectionName: tenant-entry-https
+  hostnames:
+  - auth-${TENANT_CODE}.stellar.k8s.internal.egon.top
+  rules:
+  - matches:
+    - {path: {type: Exact, value: /login}, method: GET}
+    - {path: {type: Exact, value: /login}, method: HEAD}
+    - {path: {type: Exact, value: /login}, method: POST}
+    - {path: {type: Exact, value: /logout}, method: GET}
+    - {path: {type: Exact, value: /logout}, method: HEAD}
+    - {path: {type: Exact, value: /logout}, method: POST}
+    - {path: {type: Exact, value: /password-change}, method: GET}
+    - {path: {type: Exact, value: /password-change}, method: HEAD}
+    - {path: {type: Exact, value: /password-change}, method: POST}
+    filters:
+    - &entryHeaders
+      type: RequestHeaderModifier
+      requestHeaderModifier:
+        set:
+        - {name: X-Stellar-Tenant-Id, value: '${TENANT_ID}'}
+        - {name: X-Stellar-App-Code, value: tianquan-shoubing}
+        - {name: X-Stellar-Entry-Revision, value: '${REVISION}'}
+    backendRefs:
+    - {name: tianquan-shoubing-tenant-entry, namespace: stellar-permission-test, port: 18128}
+  - matches:
+    - {path: {type: Exact, value: /consent}, method: GET}
+    - {path: {type: Exact, value: /consent}, method: HEAD}
+    filters:
+    - *entryHeaders
+    backendRefs:
+    - {name: tianquan-shoubing-tenant-entry, namespace: stellar-permission-test, port: 18128}
+  - matches:
+    - {path: {type: Exact, value: /oauth2/authorize}, method: GET}
+    - {path: {type: Exact, value: /oauth2/authorize}, method: POST}
+    filters:
+    - *entryHeaders
+    backendRefs:
+    - {name: tianquan-shoubing-tenant-entry, namespace: stellar-permission-test, port: 18128}
+  - matches:
+    - {path: {type: Exact, value: /oauth2/token}, method: POST}
+    - {path: {type: Exact, value: /oauth2/token}, method: OPTIONS}
+    filters:
+    - *entryHeaders
+    backendRefs:
+    - {name: tianquan-shoubing-tenant-entry, namespace: stellar-permission-test, port: 18128}
+  - matches:
+    - {path: {type: Exact, value: /oauth2/revoke}, method: POST}
+    filters:
+    - *entryHeaders
+    backendRefs:
+    - {name: tianquan-shoubing-tenant-entry, namespace: stellar-permission-test, port: 18128}
+  - matches:
+    - {path: {type: Exact, value: /.well-known/openid-configuration}, method: GET}
+    - {path: {type: Exact, value: /.well-known/openid-configuration}, method: OPTIONS}
+    - {path: {type: Exact, value: /.well-known/jwks.json}, method: GET}
+    - {path: {type: Exact, value: /.well-known/jwks.json}, method: OPTIONS}
+    - {path: {type: Exact, value: /userinfo}, method: GET}
+    - {path: {type: Exact, value: /userinfo}, method: OPTIONS}
+    filters:
+    - *entryHeaders
+    backendRefs:
+    - {name: tianquan-shoubing-tenant-entry, namespace: stellar-permission-test, port: 18128}
+  - matches:
+    - {path: {type: Exact, value: /.well-known/oauth-authorization-server}, method: GET}
+    filters:
+    - *entryHeaders
+    backendRefs:
+    - {name: tianquan-shoubing-tenant-entry, namespace: stellar-permission-test, port: 18128}
+  - matches:
+    - {path: {type: Exact, value: /auth-assets/stellar-login.css}, method: GET}
+    - {path: {type: Exact, value: /auth-assets/stellar-login.css}, method: HEAD}
+    - {path: {type: Exact, value: /auth-assets/stellar-login.js}, method: GET}
+    - {path: {type: Exact, value: /auth-assets/stellar-login.js}, method: HEAD}
+    filters:
+    - *entryHeaders
+    backendRefs:
+    - {name: tianquan-shoubing-web, namespace: stellar-web-test, port: 8080}
+  - matches:
+    - {path: {type: PathPrefix, value: /}}
+    filters:
+    - *entryHeaders
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /internal/public/tenant-ingress/reject}
+    backendRefs:
+    - {name: tianshu-admin-tenant-entry, namespace: stellar-platform-test, port: 18128}
