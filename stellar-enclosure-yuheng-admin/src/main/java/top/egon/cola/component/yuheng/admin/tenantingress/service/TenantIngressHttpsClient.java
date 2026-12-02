@@ -54,7 +54,7 @@ public final class TenantIngressHttpsClient {
     private static final Pattern DNS_NAME = Pattern.compile("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
             + "(?:[.][a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*");
     private static final Duration MAX_BUDGET = Duration.ofSeconds(60);
-    private static final int MAX_BYTES = 16 * 1024 * 1024;
+    private static final int MAX_BYTES = 32 * 1024 * 1024;
     private static final Set<HttpMethod> METHODS = Set.of(HttpMethod.GET, HttpMethod.HEAD, HttpMethod.POST);
     private static final List<String> OWNED_REQUEST_HEADERS = List.of(HttpHeaders.HOST, HttpHeaders.CONTENT_LENGTH,
             HttpHeaders.TRANSFER_ENCODING, HttpHeaders.PROXY_AUTHORIZATION, HttpHeaders.ACCEPT_ENCODING);

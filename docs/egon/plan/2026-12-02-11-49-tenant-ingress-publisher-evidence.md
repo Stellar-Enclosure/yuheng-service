@@ -348,6 +348,107 @@ Time contract: Required
 - Commit paths: `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressReplicaAckServiceTest.java`, `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressProbeServiceTest.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressReplicaAckService.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressProbeService.java`, `docs/egon/plan/2026-12-02-11-49-tenant-ingress-publisher-evidence.md`。
 - Commit: `feat(ingress): verify receiver and gateway publication evidence`。
 
+### Step 3 — 补齐启用配置和权威返回 owning 边界检查
+
+- Requirements: PLAN-REQ-001
+- Dependencies: Step 1 已提交 `dba5047`，Step 2 已提交 `0eaabe2`，Root 父审指出 Authority 安全集成需要 32 MiB caller limit 及一次 Jakarta owning validation。
+- Baseline state: Reactor TLS、范围安全和 lexical wire 已完成，32 MiB 调用和角色配置/语义元数据检查尚未覆盖。
+- Observable outcome: 启用时完整配置可装配，拒绝缺角色、信任、scope context 和不完整权威返回；32 MiB authority 独立 budget 必须可用。
+- End state: Root/Authority adapter 消费默认 DTO validation 与配置 Enabled groups；网络小响应调用者各自界限不变。
+- Test-first gate: Required — 先观察 32 MiB transport caller 被旧 16 MiB transport cap 拒绝，同时非法 string revision 不被默认 DTO validation 拒绝。
+- Manual Checks: `MC-ARCH-001, MC-REUSE-001, MC-DEP-001, MC-NAME-001, MC-VALID-001, MC-MODEL-001, MC-CONVERT-001, MC-LOG-001, MC-BEAN-001, MC-UTIL-001, MC-JSON-001, MC-TIME-001, MC-CONFIG-001, MC-PATTERN-001, MC-SCOPE-001, MC-TEST-001, MC-BLOCKER-001`
+- Literal Rules: `Rule 1, Rule 2, Rule 3, Rule 4, Rule 5, Rule 6, Rule 7, Rule 9, Rule 10, Rule 11`
+- Ordered files:
+
+#### File 1 — `MODIFY stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressHttpsClientTest.java`
+
+- Purpose: 先锁 32 MiB geometry、无配置默认关闭、启用分组拒不完整、wire invalid ID。
+- Why now: 与 Root 启动绑定一同确认配置或共享容量的真实入口。
+- Symbols: TenantIngressHttpsClientTest 的 owning boundary regression。
+- Repository evidence: 当前 Step 1 只有 HTTP/strict lexical 断言，新增验证角色组与非空 head 字段。
+- Dependencies and consumers: Step 1 和已提交 Step 2，Root Authority 与 Boot assembly。
+- Contract/signature changes: 现有字段、方法与 wire 不变；新增已验证的要求元数据。
+- Input/output and state mapping: 改动一步前观测 32 MiB cap 检查和非法 ID metadata 的 RED。
+- Error and edge behavior: 改动一步前观测 32 MiB cap 检查和非法 ID metadata 的 RED。
+- Standards impact: MC-VALID-001、MC-MODEL-001、MC-JSON-001、MC-CONFIG-001、MC-SCOPE-001。
+- Literal rule enforcement: Rule 1, Rule 2, Rule 3, Rule 4, Rule 5, Rule 6, Rule 7, Rule 9, Rule 10, Rule 11 在本文件 owning 行为和 diff 可复核。
+- Required change: 先锁 32 MiB geometry、无配置默认关闭、启用分组拒不完整、wire invalid ID。
+- Verification contribution: §8 TEST-004 以及原 Step 1、2 regression。
+- After this file: Root 可消费既有 API 和精确目标边界。
+
+#### File 2 — `MODIFY stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/config/TenantIngressPublisherProperties.java`
+
+- Purpose: 将根、nested role、固定 receiver 集合、URI、完整 token context、预算加入 Jakarta owning 校验。
+- Why now: 与 Root 启动绑定一同确认配置或共享容量的真实入口。
+- Symbols: Enabled、Authority、Receiver validation groups。
+- Repository evidence: Step 1 已集中配置，Authority 源码要复用一次 validation。
+- Dependencies and consumers: Step 1 和已提交 Step 2，Root Authority 与 Boot assembly。
+- Contract/signature changes: 现有字段、方法与 wire 不变；新增已验证的要求元数据。
+- Input/output and state mapping: 未启用时保持默认关闭，不依赖注入 live secrets，启用时拒不完整/不合法配置。
+- Error and edge behavior: 未启用时保持默认关闭，不依赖注入 live secrets，启用时拒不完整/不合法配置。
+- Standards impact: MC-VALID-001、MC-MODEL-001、MC-JSON-001、MC-CONFIG-001、MC-SCOPE-001。
+- Literal rule enforcement: Rule 1, Rule 2, Rule 3, Rule 4, Rule 5, Rule 6, Rule 7, Rule 9, Rule 10, Rule 11 在本文件 owning 行为和 diff 可复核。
+- Required change: 将根、nested role、固定 receiver 集合、URI、完整 token context、预算加入 Jakarta owning 校验。
+- Verification contribution: §8 TEST-004 以及原 Step 1、2 regression。
+- After this file: Root 可消费既有 API 和精确目标边界。
+
+#### File 3 — `MODIFY stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/domain/dto/TenantIngressPublicationDTO.java`
+
+- Purpose: 根与嵌套字段默认 Jakarta 校验，保留有效空 head、owner-ready 正在等待允许 null snapshot。
+- Why now: 与 Root 启动绑定一同确认配置或共享容量的真实入口。
+- Symbols: ResolveResult、CurrentTargetResult、SnapshotResult、PriorRevisionResult、ReportResult。
+- Repository evidence: 当前 Tian owner 实际空 head 放全 null 和空 targets，非空结果有固定 ID/state/digest。
+- Dependencies and consumers: Step 1 和已提交 Step 2，Root Authority 与 Boot assembly。
+- Contract/signature changes: 现有字段、方法与 wire 不变；新增已验证的要求元数据。
+- Input/output and state mapping: 字符串仍禁止 JSON number coercion，非法 wire 元数据进入拒绝路径。
+- Error and edge behavior: 字符串仍禁止 JSON number coercion，非法 wire 元数据进入拒绝路径。
+- Standards impact: MC-VALID-001、MC-MODEL-001、MC-JSON-001、MC-CONFIG-001、MC-SCOPE-001。
+- Literal rule enforcement: Rule 1, Rule 2, Rule 3, Rule 4, Rule 5, Rule 6, Rule 7, Rule 9, Rule 10, Rule 11 在本文件 owning 行为和 diff 可复核。
+- Required change: 根与嵌套字段默认 Jakarta 校验，保留有效空 head、owner-ready 正在等待允许 null snapshot。
+- Verification contribution: §8 TEST-004 以及原 Step 1、2 regression。
+- After this file: Root 可消费既有 API 和精确目标边界。
+
+#### File 4 — `MODIFY stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressHttpsClient.java`
+
+- Purpose: 共享 transport 可接受显式 32 MiB 的上层 authority bound，保留 ACK/probe 调用点独立 256 KiB 和 1 MiB。
+- Why now: 与 Root 启动绑定一同确认配置或共享容量的真实入口。
+- Symbols: MAX_BYTES。
+- Repository evidence: 现 authority 回读和 POST report 按 32 MiB 设计，原阶段独立 TLS 使用 16 MiB 总上限。
+- Dependencies and consumers: Step 1 和已提交 Step 2，Root Authority 与 Boot assembly。
+- Contract/signature changes: 现有字段、方法与 wire 不变；新增已验证的要求元数据。
+- Input/output and state mapping: 拒高于全局 cap，TLS identity、no redirect、chunked 顺序/超时不变。
+- Error and edge behavior: 拒高于全局 cap，TLS identity、no redirect、chunked 顺序/超时不变。
+- Standards impact: MC-VALID-001、MC-MODEL-001、MC-JSON-001、MC-CONFIG-001、MC-SCOPE-001。
+- Literal rule enforcement: Rule 1, Rule 2, Rule 3, Rule 4, Rule 5, Rule 6, Rule 7, Rule 9, Rule 10, Rule 11 在本文件 owning 行为和 diff 可复核。
+- Required change: 共享 transport 可接受显式 32 MiB 的上层 authority bound，保留 ACK/probe 调用点独立 256 KiB 和 1 MiB。
+- Verification contribution: §8 TEST-004 以及原 Step 1、2 regression。
+- After this file: Root 可消费既有 API 和精确目标边界。
+
+#### File 5 — `MODIFY docs/egon/plan/2026-12-02-11-49-tenant-ingress-publisher-evidence.md`
+
+- Purpose: 记录实际 RED、定向 gate 及最小修正 scope。
+- Why now: 与 Root 启动绑定一同确认配置或共享容量的真实入口。
+- Symbols: Step 3 corrective evidence。
+- Repository evidence: Stage 1 与 2 独立提交可复核。
+- Dependencies and consumers: Step 1 和已提交 Step 2，Root Authority 与 Boot assembly。
+- Contract/signature changes: 现有字段、方法与 wire 不变；新增已验证的要求元数据。
+- Input/output and state mapping: Root 集成所需类型字段和配置 path 不变。
+- Error and edge behavior: Root 集成所需类型字段和配置 path 不变。
+- Standards impact: MC-VALID-001、MC-MODEL-001、MC-JSON-001、MC-CONFIG-001、MC-SCOPE-001。
+- Literal rule enforcement: Rule 1, Rule 2, Rule 3, Rule 4, Rule 5, Rule 6, Rule 7, Rule 9, Rule 10, Rule 11 在本文件 owning 行为和 diff 可复核。
+- Required change: 记录实际 RED、定向 gate 及最小修正 scope。
+- Verification contribution: §8 TEST-004 以及原 Step 1、2 regression。
+- After this file: Root 可消费既有 API 和精确目标边界。
+
+- Validation working directory: Yuheng 独立源码归档；使用 JDK 25 和本地 Maven COW。
+- Verification command: `mvn -B -o -Daether.enhancedLocalRepository.trackingFilename=.codex-ingress-offline -Dmaven.repo.local=/private/tmp/stellar-tenant-phase4a/maven-phase4a -pl stellar-enclosure-yuheng-admin -am -Dtest=TenantIngressHttpsClientTest,TenantIngressReplicaAckServiceTest,TenantIngressProbeServiceTest,TenantIngressEndpointServiceTest,TenantIngressRouteRendererTest -Dsurefire.failIfNoSpecifiedTests=false test`。
+- Expected result: 新旧测试全部通过，任何错误按 owning boundary 失败。
+- Failure returns to: 相关角色/响应字段或 transport owning path；保留失败证据。
+- Completion criteria: RED/GREEN、严格 Plan、逐项 Java/Manual review 和精确 scoped commit。
+- Rollback: 独立回退本 corrective commit；关闭 publisher 保留老入口。
+- Commit paths: `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressHttpsClientTest.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/config/TenantIngressPublisherProperties.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/domain/dto/TenantIngressPublicationDTO.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressHttpsClient.java`, `docs/egon/plan/2026-12-02-11-49-tenant-ingress-publisher-evidence.md`。
+- Commit: `fix(ingress): validate publisher configuration and authority wire`。
+
 ## 8. Test, Validation, and Quality Gates
 
 | Test | Command / method | Objective proof |
@@ -355,6 +456,8 @@ Time contract: Required
 | TEST-001 | TenantIngressHttpsClientTest 与真实本地证书。 | URL hostname/SAN 及指定 peer 独立，对错误 CA、SAN、重定向、timeout 和超限 body 故障。 |
 | TEST-002 | TenantIngressReplicaAckServiceTest、TenantIngressProbeServiceTest 和原 Route/Endpoint regressions。 | 精确 ACK 和实际 DNS/TLS/HTTP证据，错误 nonce/epoch/JS/issuer/JWKS/状态拒绝。 |
 | TEST-003 | strict Plan、`git diff --cached --check` 和 exact paths，比较原 Maven JAR checksum。 | Scope/受控环境约束。 |
+
+| TEST-004 | 32 MiB transport caller、Spring Boot enabled/endpoint groups 和 Authority DTO semantic metadata。 | 正确空 head、普通非空结构与启用配置通过；无效字段关闭。 |
 
 ## 9. Migration, Compatibility, Rollout, and Rollback
 
@@ -364,7 +467,7 @@ Time contract: Required
 
 | Requirement | Step | Check |
 | --- | --- | --- |
-| PLAN-REQ-001 | 1 | TEST-001, TEST-003 |
+| PLAN-REQ-001 | 1, 3 | TEST-001, TEST-003, TEST-004 |
 | PLAN-REQ-002 | 2 | TEST-002, TEST-003 |
 | PLAN-REQ-003 | 2 | TEST-002, TEST-003 |
 
@@ -393,7 +496,7 @@ Time contract: Required
 | MC-CONFIG-001 | Applicable | PASS | 单一默认关闭 namespace，无 profile 专有文件。 | Plan scope checked | None |
 | MC-PATTERN-001 | Applicable | PASS | 远端传输和 ACK/probe 的 read adapters 独立，从固定配置取 capability。 | Plan scope checked | None |
 | MC-SCOPE-001 | Applicable | PASS | 每 Step staged exact paths，既有普通 URL publisher 与 cluster 无触碰。 | Plan scope checked | None |
-| MC-TEST-001 | Applicable | PASS | 两 Step 前后实际回归、loopback TLS、timeout 和伪证据负向。 | Plan scope checked | None |
+| MC-TEST-001 | Applicable | PASS | 各 Step 前后实际回归、loopback TLS、timeout 和伪证据负向。 | Plan scope checked | None |
 | MC-BLOCKER-001 | Applicable | PASS | 远端实际配置由 4B 接续；本阶段真实受控 HTTPS 和运行契约可验证。 | Plan scope checked | None |
 
 #### Step 1 execution evidence
@@ -416,6 +519,16 @@ Time contract: Required
 | ACK | One real request coalesces two frozen targets on one observed replica. Nonce/receiver/Pod identity, process UUID, known tuple exactness, positive fresh TTL, missing readiness, inconsistent incarnations, 401 invalidation and previous-proof non-reuse are checked. |
 | Probe | Actual Gateway-path request fixture verifies exact challenge echo, safe JS, Discovery, JWKS, disabled HTTP 404, wrong DNS membership, reaching a required IP, redirects and 401. Test-injected DNS sets isolate evidence checking from deployment DNS. Actual DNS authority and Kubernetes/certificate acceptance remain in Phase 4B. |
 | Scope and compatibility | Per-Step exact paths, strict Plan, `git diff --cached --check`. Consumer remains read-only, no cluster or real identity changes. |
+
+#### Step 3 execution evidence
+
+| Check | Evidence |
+| --- | --- |
+| Baseline and RED | `0eaabe2` rejected the required 32 MiB request envelope and returned zero violations for an incompletely enabled publisher, as reproduced in `consumer-step3-red.log`. |
+| GREEN | `consumer-step3-green.log` records 24 passed with no failures/errors/skips. A real TLS call accepts an explicit 32 MiB upper bound and rejects values beyond it. Other network paths retain their smaller caller-selected caps and continue passing. |
+| Configuration contract | Root owning `Enabled` cascades to exact `Authority` and `Receiver` roles. Regression verified complete configuration, missing receiver, role-specific URL and Host, inconsistent TENANT/PLATFORM identity, and out-of-range request duration. |
+| Authority shape | Default Jakarta validation covers nullable empty head, complete nonempty head, cascading tenant and snapshot validation and fixed control state. The test detects invalid `revision` and nested `targets[0].fence`. Existing strict Jackson tests cover lexical wire handling. |
+| Runtime boundary | Real deployment DNS, CA, OAuth, Cilium, Kubelet and five candidate receiver endpoints remain for separate Phase 4B. |
 
 ### 12.6 Final verdict
 

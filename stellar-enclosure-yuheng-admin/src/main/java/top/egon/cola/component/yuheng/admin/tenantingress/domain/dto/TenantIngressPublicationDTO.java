@@ -2,6 +2,7 @@ package top.egon.cola.component.yuheng.admin.tenantingress.domain.dto;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonValue;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.DeserializationFeature;
@@ -10,12 +11,23 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.type.LogicalType;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
 import java.util.List;
 
 /** Consumer-side mirror of the one private TianShu publication wire. */
 public final class TenantIngressPublicationDTO {
+    private static final String ID = "[1-9][0-9]{0,18}";
+    private static final String CODE = "[a-z][a-z0-9-]{1,30}[a-z0-9]";
+    private static final String DIGEST = "[0-9a-f]{64}";
+    private static final String UUID = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
     private TenantIngressPublicationDTO() { }
 
     public static ObjectMapper strictMapper(ObjectMapper mapper) {
@@ -54,26 +66,47 @@ public final class TenantIngressPublicationDTO {
         @JsonValue public String code() { return code; }
     }
 
-    public record ResolveResult(@JsonFormat(shape = JsonFormat.Shape.STRING) Instant issuedAt, String environment,
-            String changeId, String revision, Integer attempt, String state, String requestDigest,
-            List<CurrentTargetResult> targets) {
+    public record ResolveResult(@NotNull @JsonFormat(shape = JsonFormat.Shape.STRING) Instant issuedAt,
+            @NotBlank @Pattern(regexp = "test") String environment, @Size(max = 64) String changeId,
+            @Pattern(regexp = ID) String revision, @Positive Integer attempt,
+            @Pattern(regexp = "PUBLISHING|SUCCESS|FAILED") String state,
+            @Pattern(regexp = DIGEST) String requestDigest,
+            @NotNull @Size(max = 100) List<@NotNull @Valid CurrentTargetResult> targets) {
         public ResolveResult { targets = List.copyOf(targets); }
+
+        @JsonIgnore @AssertTrue
+        public boolean isHeadShapeValid() {
+            if (changeId == null) {
+                return revision == null && attempt == null && state == null && requestDigest == null && targets.isEmpty();
+            }
+            return !changeId.isBlank() && revision != null && attempt != null && state != null && requestDigest != null;
+        }
     }
 
-    public record CurrentTargetResult(String code, String host, String authHost, boolean enabled, String fence,
-            List<String> applications, SnapshotResult snapshot, List<PriorRevisionResult> prior) {
+    public record CurrentTargetResult(@NotNull @Pattern(regexp = CODE) String code,
+            @NotBlank @Size(max = 64) String host, @NotBlank @Size(max = 69) String authHost, boolean enabled,
+            @NotNull @Pattern(regexp = ID) String fence,
+            @NotNull @Size(max = 4) List<@NotBlank @Pattern(regexp = "portal|tianquan-jianshen|yuheng|tianshu") String> applications,
+            @Valid SnapshotResult snapshot, @NotNull @Size(max = 1000) List<@NotNull @Valid PriorRevisionResult> prior) {
         public CurrentTargetResult {
             applications = List.copyOf(applications);
             prior = List.copyOf(prior);
         }
     }
 
-    public record SnapshotResult(String revision, String digest, String state, JsonNode material) {
+    public record SnapshotResult(@NotNull @Pattern(regexp = ID) String revision,
+            @NotNull @Pattern(regexp = DIGEST) String digest, @NotNull @Pattern(regexp = "PREPARED|SERVING") String state,
+            @NotNull JsonNode material) {
         public SnapshotResult { material = material.deepCopy(); }
         @Override public JsonNode material() { return material.deepCopy(); }
+
+        @JsonIgnore @AssertTrue
+        public boolean isMaterialObject() { return material.isObject(); }
     }
 
-    public record PriorRevisionResult(String revision, String fence, String digest, String state,
+    public record PriorRevisionResult(@NotNull @Pattern(regexp = ID) String revision,
+            @NotNull @Pattern(regexp = ID) String fence, @NotNull @Pattern(regexp = DIGEST) String digest,
+            @NotNull @Pattern(regexp = "PREPARED|SERVING|REVOKED") String state,
             @JsonFormat(shape = JsonFormat.Shape.STRING) Instant drainObservedAt,
             @JsonFormat(shape = JsonFormat.Shape.STRING) Instant drainNotBefore) { }
 
@@ -116,6 +149,7 @@ public final class TenantIngressPublicationDTO {
 
     public record HistoryDTO(String code, String host, String revision, String fence, String digest) { }
 
-    public record ReportResult(String reportId, String state,
+    public record ReportResult(@NotNull @Pattern(regexp = UUID) String reportId,
+            @NotNull @Pattern(regexp = "SUCCESS|FAILED|REVOKED|DRAINING|RETIRED") String state,
             @JsonFormat(shape = JsonFormat.Shape.STRING) Instant drainNotBefore) { }
 }

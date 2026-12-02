@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpsConfigurator;
 import com.sun.net.httpserver.HttpsServer;
+import jakarta.validation.Validation;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -14,9 +15,17 @@ import org.springframework.boot.ssl.SslStoreBundle;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import top.egon.cola.component.yuheng.admin.tenantingress.config.TenantIngressPublisherProperties;
+import top.egon.cola.component.yuheng.admin.tenantingress.config.TenantIngressPublisherProperties.Enabled;
+import top.egon.cola.component.yuheng.admin.tenantingress.config.TenantIngressPublisherProperties.KubernetesProperties;
+import top.egon.cola.component.yuheng.admin.tenantingress.config.TenantIngressPublisherProperties.ProbeProperties;
+import top.egon.cola.component.yuheng.admin.tenantingress.config.TenantIngressPublisherProperties.ServiceEndpointBO;
 import top.egon.cola.component.yuheng.admin.tenantingress.domain.dto.TenantIngressPublicationDTO;
 import top.egon.cola.component.yuheng.admin.tenantingress.domain.dto.TenantIngressPublicationDTO.ActionEnum;
 import top.egon.cola.component.yuheng.admin.tenantingress.domain.dto.TenantIngressPublicationDTO.HistoryDTO;
+import top.egon.cola.component.yuheng.admin.tenantingress.domain.dto.TenantIngressPublicationDTO.ResolveResult;
+import top.egon.cola.component.yuheng.admin.tenantingress.domain.dto.TenantIngressPublicationDTO.CurrentTargetResult;
+import top.egon.cola.platform.tianquan.shoubing.contract.ServiceTokenContext;
+import top.egon.cola.platform.tianquan.shoubing.starter.ingress.TenantIngressReceiverEnum;
 
 import java.io.IOException;
 import java.net.InetAddress;
@@ -27,7 +36,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -132,6 +143,65 @@ class TenantIngressHttpsClientTest {
         assertThatThrownBy(() -> mapper.readValue(valid + " {}", HistoryDTO.class)).isInstanceOf(IOException.class);
         assertThatThrownBy(() -> mapper.readValue(valid.replace("\"revision\"", "\"code\""), HistoryDTO.class)).isInstanceOf(IOException.class);
         assertThat(new TenantIngressPublisherProperties().isEnabled()).isFalse();
+    }
+
+    @Test void approvedTransportSupportsAnExplicit32MiBAuthorityBudgetOnly() throws Exception {
+        assertThat(get(HOST, BUNDLE, "/resolve", BUDGET, 32 * 1024 * 1024).status()).isEqualTo(200);
+        assertThatThrownBy(() -> get(HOST, BUNDLE, "/resolve", BUDGET, 32 * 1024 * 1024 + 1))
+                .hasMessage("TENANT_INGRESS_HTTPS_REQUEST_INVALID");
+    }
+
+    @Test void enabledPublisherAndAuthorityWireHaveOwningValidation() {
+        try (var factory = Validation.buildDefaultValidatorFactory()) {
+            var validator = factory.getValidator();
+            var missingConfig = new TenantIngressPublisherProperties().setEnabled(true);
+            assertThat(validator.validate(missingConfig, Enabled.class)).isNotEmpty();
+            var invalid = new ResolveResult(Instant.now(), "test", "chg", "0", 1, "PUBLISHING", "f".repeat(64), List.of());
+            assertThat(validator.validate(invalid)).extracting(item -> item.getPropertyPath().toString()).contains("revision");
+            var empty = new ResolveResult(Instant.now(), "test", null, null, null, null, null, List.of());
+            assertThat(validator.validate(empty)).isEmpty();
+            var invalidNested = new CurrentTargetResult("demo", "demo.fixture.invalid", "auth-demo.fixture.invalid", true,
+                    "bad", List.of("portal"), null, List.of());
+            var head = new ResolveResult(Instant.now(), "test", "chg", "123", 1, "PUBLISHING", "f".repeat(64), List.of(invalidNested));
+            assertThat(validator.validate(head)).extracting(item -> item.getPropertyPath().toString()).contains("targets[0].fence");
+        }
+    }
+
+    @Test void enabledRoleConstraintsDistinguishAuthorityAndReceiversAndBindTheWholeConfiguration() {
+        try (var factory = Validation.buildDefaultValidatorFactory()) {
+            var validator = factory.getValidator();
+            var safe = configured();
+            assertThat(validator.validate(safe, Enabled.class)).isEmpty();
+            safe.getAuthority().setContext(ServiceTokenContext.PLATFORM);
+            assertThat(validator.validate(safe, Enabled.class)).extracting(violation -> violation.getPropertyPath().toString())
+                    .contains("authority.controlIdentityValid");
+            safe.getAuthority().setContext(ServiceTokenContext.TENANT).setUrl(null);
+            safe.getReceivers().get(TenantIngressReceiverEnum.SHOUBING).setControlHost(null);
+            assertThat(validator.validate(safe, Enabled.class)).extracting(violation -> violation.getPropertyPath().toString())
+                    .contains("authority.url", "receivers[SHOUBING].controlHost");
+            safe.getReceivers().remove(TenantIngressReceiverEnum.YUHENG);
+            safe.getProbe().setRequestBudget(Duration.ofMillis(5_001));
+            assertThat(validator.validate(safe, Enabled.class)).extracting(violation -> violation.getPropertyPath().toString())
+                    .contains("receiverCoverageExact", "probe.budgetValid");
+        }
+    }
+
+    private static TenantIngressPublisherProperties configured() {
+        var receivers = new EnumMap<TenantIngressReceiverEnum, ServiceEndpointBO>(TenantIngressReceiverEnum.class);
+        for (var receiver : TenantIngressReceiverEnum.values()) receivers.put(receiver, configuredEndpoint().setControlHost(HOST));
+        return new TenantIngressPublisherProperties().setEnabled(true).setEnvironment("test").setRouteNamespace("stellar-tenant-entry-fixture")
+                .setProbe(new ProbeProperties().setGatewayAddresses(List.of("127.0.0.1")).setSslBundle(BUNDLE))
+                .setKubernetes(new KubernetesProperties().setApiServer(URI.create("https://api.fixture.invalid"))
+                        .setCaFile(Path.of("/fixture/ca.pem")).setTokenFile(Path.of("/fixture/token")))
+                .setAuthority(configuredEndpoint().setUrl(URI.create("https://tian.fixture.invalid/internal/v1/tenant-ingress/route-publications:resolve")))
+                .setReceivers(receivers);
+    }
+
+    private static ServiceEndpointBO configuredEndpoint() {
+        return new ServiceEndpointBO().setSslBundle(BUNDLE).setAppId("yuheng.publisher").setRegistrationId("publisher.fixture")
+                .setIssuer(URI.create("https://legacy-idp.fixture.invalid/tenants/1001"))
+                .setAudience(URI.create("https://resource.fixture.invalid/api")).setContext(ServiceTokenContext.TENANT)
+                .setControlTenantId("1001");
     }
 
     private static TenantIngressHttpsClient.ResponseBO get(String host, String bundle, String path, Duration budget,
