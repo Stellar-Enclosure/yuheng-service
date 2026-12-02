@@ -2,7 +2,13 @@ package top.egon.cola.component.yuheng.admin.tenantingress.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.annotation.PostConstruct;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -44,6 +50,7 @@ import java.util.regex.Pattern;
 
 /** Read exact per-process acknowledgements, batching all requested targets on each observed ready Pod. */
 @Slf4j
+@RequiredArgsConstructor(onConstructor_ = @Autowired)
 public final class TenantIngressReplicaAckService {
     private static final String PATH = "/internal/v1/tenant-ingress/preload-acks:resolve";
     private static final String SCOPE = "service:tenant-ingress:ack";
@@ -65,27 +72,25 @@ public final class TenantIngressReplicaAckService {
             "yaoguang-tenant-entry", TenantIngressReceiverEnum.YAOGUANG,
             "yuheng-admin-tenant-entry", TenantIngressReceiverEnum.YUHENG);
 
-    private final TenantIngressPublisherProperties properties;
-    private final TenantIngressHttpsClient https;
-    private final TenantIngressPublisherTokenProvider tokens;
-    private final ObjectMapper json;
-    private final Clock clock;
-    private final int controlPort;
+    @Qualifier("tenantIngressPublisherProperties") private final TenantIngressPublisherProperties properties;
+    @Qualifier("tenantIngressHttpsClient") private final TenantIngressHttpsClient https;
+    @Qualifier("tenantIngressPublisherServiceTokens") private final TenantIngressPublisherTokenProvider tokens;
+    @Qualifier("jacksonObjectMapper") private final ObjectMapper objectMapper;
+    @Qualifier("tenantIngressPublisherClock") private final Clock clock;
 
-    public TenantIngressReplicaAckService(TenantIngressPublisherProperties properties, TenantIngressHttpsClient https,
-            TenantIngressPublisherTokenProvider tokens, ObjectMapper json, Clock clock) {
-        this(properties, https, tokens, json, clock, CONTROL_PORT);
-    }
+    @Getter(value = AccessLevel.PRIVATE, lazy = true)
+    private final ObjectMapper strictJson = TenantIngressPublicationDTO.strictMapper(objectMapper);
+    private int controlPort = CONTROL_PORT;
 
     TenantIngressReplicaAckService(TenantIngressPublisherProperties properties, TenantIngressHttpsClient https,
             TenantIngressPublisherTokenProvider tokens, ObjectMapper json, Clock clock, int controlPort) {
-        this.properties = properties;
-        this.https = https;
-        this.tokens = tokens;
-        this.json = TenantIngressPublicationDTO.strictMapper(json);
-        this.clock = clock;
+        this(properties, https, tokens, json, clock);
         this.controlPort = controlPort;
+        initialize();
     }
+
+    @PostConstruct
+    void initialize() { getStrictJson(); }
 
     public AckObservationBO acknowledge(RenderedReleaseBO rendered, EndpointInventoryBO inventory, Duration remaining) {
         String code = rendered.release().bindingCode();
@@ -183,6 +188,7 @@ public final class TenantIngressReplicaAckService {
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.setBearerAuth(boundToken(controlled, requestDeadline));
         String nonce = UUID.randomUUID().toString();
+        ObjectMapper json = getStrictJson();
         byte[] bytes = json.writeValueAsBytes(new TenantIngressPreloadAckQueryDTO(nonce,
                 pod.endpoint().podUid(), List.copyOf(known)));
         if (bytes.length > MAX_BODY) throw invalid();

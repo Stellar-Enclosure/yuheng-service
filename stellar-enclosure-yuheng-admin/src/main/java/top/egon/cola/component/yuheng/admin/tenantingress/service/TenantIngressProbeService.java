@@ -2,7 +2,13 @@ package top.egon.cola.component.yuheng.admin.tenantingress.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.annotation.PostConstruct;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -56,6 +62,7 @@ import static top.egon.cola.component.yuheng.admin.tenantingress.service.TenantI
 
 /** Observes the real fixed Gateway address set and validates each approved public read endpoint. */
 @Slf4j
+@RequiredArgsConstructor(onConstructor_ = @Autowired)
 public final class TenantIngressProbeService {
     private static final String SCOPE = "service:tenant-ingress:probe";
     private static final String DISCOVERY = "/.well-known/openid-configuration";
@@ -71,32 +78,38 @@ public final class TenantIngressProbeService {
     private static final Pattern BASE64URL = Pattern.compile("[0-9A-Za-z_-]{1,2048}");
     private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
 
-    private final TenantIngressPublisherProperties properties;
-    private final TenantIngressHttpsClient https;
-    private final TenantIngressPublisherTokenProvider tokens;
-    private final ObjectMapper json;
-    private final TenantIngressMaterialCodec codec;
-    private final Clock clock;
-    private final int port;
-    private final BiFunction<String, Duration, Set<InetAddress>> resolve;
-    private final Set<InetAddress> approved;
+    @Qualifier("tenantIngressPublisherProperties") private final TenantIngressPublisherProperties properties;
+    @Qualifier("tenantIngressHttpsClient") private final TenantIngressHttpsClient https;
+    @Qualifier("tenantIngressPublisherServiceTokens") private final TenantIngressPublisherTokenProvider tokens;
+    @Qualifier("jacksonObjectMapper") private final ObjectMapper objectMapper;
+    @Qualifier("tenantIngressPublisherClock") private final Clock clock;
 
-    public TenantIngressProbeService(TenantIngressPublisherProperties properties, TenantIngressHttpsClient https,
-            TenantIngressPublisherTokenProvider tokens, ObjectMapper json, Clock clock) {
-        this(properties, https, tokens, json, clock, 443, TenantIngressHttpsClient::resolveAddresses);
-    }
+    @Getter(value = AccessLevel.PRIVATE, lazy = true)
+    private final ObjectMapper strictJson = TenantIngressPublicationDTO.strictMapper(objectMapper);
+    @Getter(value = AccessLevel.PRIVATE, lazy = true)
+    private final TenantIngressMaterialCodec codec = new TenantIngressMaterialCodec(objectMapper);
+    @Getter(value = AccessLevel.PRIVATE, lazy = true)
+    private final Set<InetAddress> approved = readApprovedAddresses();
+    private int port = 443;
+    private BiFunction<String, Duration, Set<InetAddress>> resolve = TenantIngressHttpsClient::resolveAddresses;
 
     TenantIngressProbeService(TenantIngressPublisherProperties properties, TenantIngressHttpsClient https,
             TenantIngressPublisherTokenProvider tokens, ObjectMapper json, Clock clock, int port,
             BiFunction<String, Duration, Set<InetAddress>> resolve) {
-        this.properties = properties;
-        this.https = https;
-        this.tokens = tokens;
-        this.json = TenantIngressPublicationDTO.strictMapper(json);
-        this.codec = new TenantIngressMaterialCodec(json);
-        this.clock = clock;
+        this(properties, https, tokens, json, clock);
         this.port = port;
         this.resolve = resolve;
+        initialize();
+    }
+
+    @PostConstruct
+    void initialize() {
+        getApproved();
+        getStrictJson();
+        getCodec();
+    }
+
+    private Set<InetAddress> readApprovedAddresses() {
         var probe = properties.getProbe();
         if (probe.getSslBundle() == null || probe.getSslBundle().isBlank() || probe.getRequestBudget() == null
                 || !probe.getRequestBudget().isPositive() || probe.getRequestBudget().compareTo(CHALLENGE_LIFETIME) > 0) {
@@ -111,7 +124,7 @@ public final class TenantIngressProbeService {
             if (address.isAnyLocalAddress() || address.isMulticastAddress() || address.isLinkLocalAddress()
                     || !allowed.add(address)) throw invalid();
         }
-        this.approved = Set.copyOf(allowed);
+        return Set.copyOf(allowed);
     }
 
     public List<ProbeEvidenceDTO> probe(String revision, CurrentTargetResult target, Duration remaining) {
@@ -163,6 +176,7 @@ public final class TenantIngressProbeService {
         if (snapshot == null || !revision.equals(snapshot.revision())
                 || !Set.of("PREPARED", "SERVING").contains(snapshot.state()) || !applications.contains("portal")) throw invalid();
         JsonNode raw = snapshot.material();
+        var codec = getCodec();
         if (!codec.digest(raw).equals(snapshot.digest())) throw invalid();
         var material = codec.decode(raw);
         if (!revision.equals(material.revision()) || !target.host().equals(material.host())
@@ -172,8 +186,9 @@ public final class TenantIngressProbeService {
     }
 
     private HostObservationBO dns(String host, long deadline) {
+        Set<InetAddress> allowed = getApproved();
         Set<InetAddress> actual = resolve.apply(host, timeLeft(requestDeadline(deadline)));
-        if (!approved.equals(actual)) throw invalid();
+        if (!allowed.equals(actual)) throw invalid();
         return new HostObservationBO(actual.stream().sorted(Comparator.comparing(InetAddress::getHostAddress)).toList(),
                 new TreeMap<>());
     }
@@ -242,7 +257,7 @@ public final class TenantIngressProbeService {
 
     private JsonNode readJson(byte[] bytes) throws IOException {
         String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
-        JsonNode node = json.readTree(text);
+        JsonNode node = getStrictJson().readTree(text);
         if (node == null || !node.isObject()) throw invalid();
         return node;
     }

@@ -9,6 +9,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.http.HttpHeaders;
 import top.egon.cola.component.yuheng.admin.tenantingress.config.TenantIngressPublisherProperties;
 import top.egon.cola.component.yuheng.admin.tenantingress.config.TenantIngressPublisherProperties.ProbeProperties;
@@ -21,6 +24,7 @@ import top.egon.cola.platform.tianquan.shoubing.starter.ingress.TenantIngressMat
 import top.egon.cola.platform.tianquan.shoubing.starter.ingress.TenantIngressReceiverEnum;
 
 import java.io.IOException;
+import java.lang.reflect.Modifier;
 import java.math.BigInteger;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
@@ -75,6 +79,55 @@ class TenantIngressProbeServiceTest {
     }
     @AfterAll static void close() { if (fixture != null) fixture.close(); }
     @BeforeEach void reset() { scenario = ScenarioEnum.GOOD; REQUESTS.clear(); }
+
+    @Test void generatedInjectionConstructorsPinEveryDependency() throws Exception {
+        for (Class<?> service : List.of(TenantIngressReplicaAckService.class, TenantIngressProbeService.class)) {
+            var constructor = service.getConstructor(TenantIngressPublisherProperties.class, TenantIngressHttpsClient.class,
+                    TenantIngressPublisherTokenProvider.class, ObjectMapper.class, Clock.class);
+            assertThat(Arrays.stream(service.getDeclaredConstructors())
+                    .filter(candidate -> candidate.isAnnotationPresent(Autowired.class)).toList())
+                    .as(service.getSimpleName()).containsExactly(constructor);
+            assertThat(Arrays.stream(constructor.getParameters()).map(parameter -> parameter.getAnnotation(Qualifier.class))
+                    .map(value -> value == null ? null : value.value()).toList())
+                    .containsExactly("tenantIngressPublisherProperties", "tenantIngressHttpsClient",
+                            "tenantIngressPublisherServiceTokens", "jacksonObjectMapper", "tenantIngressPublisherClock");
+            assertThat(Arrays.stream(service.getDeclaredConstructors()).filter(candidate -> !candidate.equals(constructor)).toList())
+                    .singleElement().satisfies(fixtureConstructor -> {
+                        assertThat(Modifier.isPublic(fixtureConstructor.getModifiers())).isFalse();
+                        assertThat(fixtureConstructor.isAnnotationPresent(Autowired.class)).isFalse();
+                    });
+        }
+    }
+
+    @Test void springRunsProbeConfigurationValidationBeforeServing() throws Exception {
+        var valid = new TenantIngressPublisherProperties().setEnabled(true)
+                .setProbe(new ProbeProperties().setSslBundle(BUNDLE).setGatewayAddresses(List.of(LOOPBACK.getHostAddress())));
+        try (var context = serviceContext(valid)) {
+            context.refresh();
+            assertThat(context.getBean("tenantIngressProbeService")).isInstanceOf(TenantIngressProbeService.class);
+            assertThat(context.getBean("tenantIngressReplicaAckService")).isInstanceOf(TenantIngressReplicaAckService.class);
+        }
+        var invalid = new TenantIngressPublisherProperties().setEnabled(true).setProbe(new ProbeProperties()
+                .setSslBundle(BUNDLE).setGatewayAddresses(List.of(LOOPBACK.getHostAddress(), LOOPBACK.getHostAddress())));
+        try (var context = serviceContext(invalid)) {
+            assertThatThrownBy(context::refresh).hasRootCauseMessage("TENANT_INGRESS_PROBE_INVALID");
+        }
+    }
+
+    private static AnnotationConfigApplicationContext serviceContext(TenantIngressPublisherProperties properties) throws Exception {
+        var context = new AnnotationConfigApplicationContext();
+        var https = new TenantIngressHttpsClient(fixture.bundles());
+        context.registerBean("tenantIngressPublisherProperties", TenantIngressPublisherProperties.class, () -> properties);
+        context.registerBean("tenantIngressHttpsClient", TenantIngressHttpsClient.class, () -> https);
+        context.registerBean("tenantIngressPublisherServiceTokens", TenantIngressPublisherTokenProvider.class,
+                () -> (endpoint, scope, remaining) -> "fixture.claims.signature");
+        context.registerBean("jacksonObjectMapper", ObjectMapper.class, () -> JSON);
+        context.registerBean("tenantIngressPublisherClock", Clock.class, Clock::systemUTC);
+        context.registerBean("otherClock", Clock.class, Clock::systemUTC);
+        context.registerBean("tenantIngressReplicaAckService", TenantIngressReplicaAckService.class);
+        context.registerBean("tenantIngressProbeService", TenantIngressProbeService.class);
+        return context;
+    }
 
     @Test void publicProbeValidatesExactConfiguredBytesAndOidcAcrossTheRealGatewayPaths() throws Exception {
         var client = client(List.of(LOOPBACK.getHostAddress()), (host, timeout) -> Set.of(LOOPBACK), new AtomicInteger());

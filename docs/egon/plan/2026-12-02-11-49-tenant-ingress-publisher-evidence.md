@@ -518,6 +518,91 @@ Time contract: Required
 - Commit paths: `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressProbeServiceTest.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressProbeService.java`, `docs/egon/plan/2026-12-02-11-49-tenant-ingress-publisher-evidence.md`。
 - Commit: `fix(ingress): probe disabled bindings with retained applications`。
 
+### Step 5 — 闭合取证服务生成构造器的 Spring 注入规范
+
+- Requirements: PLAN-REQ-001, PLAN-REQ-002, PLAN-REQ-003
+- Dependencies: `04233d6` 已提交；现 `TenantIngressPublisherConfiguration` 的精确具名 Bean 参数；仓内 `lombok.config` 已复制 Qualifier。
+- Baseline state: 两个业务服务具名 Bean 使用五参手写构造器，缺少强制生成构造器上的显式注入标记与参数限定。
+- Observable outcome: 各类生成唯一五参 public Autowired constructor，参数逐一保留稳定 Qualifier；同类型歧义可解析，坏 Gateway 地址仍启动拒绝。
+- End state: 调用签名和业务取证行为一致；本地测试额外端口和 resolver 构造不参与 Spring 注入。
+- Test-first gate: Required — 用 reflection 检查两个现有 public 五参构造器上显式 Autowired 和五个 Qualifier，观察旧行为失配。
+- Manual Checks: `MC-ARCH-001, MC-REUSE-001, MC-DEP-001, MC-NAME-001, MC-VALID-001, MC-MODEL-001, MC-CONVERT-001, MC-LOG-001, MC-BEAN-001, MC-UTIL-001, MC-JSON-001, MC-TIME-001, MC-CONFIG-001, MC-PATTERN-001, MC-SCOPE-001, MC-TEST-001, MC-BLOCKER-001`
+- Literal Rules: `Rule 1, Rule 2, Rule 3, Rule 4, Rule 5, Rule 6, Rule 7, Rule 9, Rule 10, Rule 11`
+- Ordered files:
+
+#### File 1 — `MODIFY stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressProbeServiceTest.java`
+
+- Purpose: 验证显式注入、完整限定、测试备用构造不参与 DI；隔离 Spring 真装配、坏配置、原 TLS 回归。
+- Why now: 完成最终 MC-BEAN-001 与 Rule 4 审查。
+- Symbols: generatedInjectionConstructorsPinEveryDependency, springRunsProbeConfigurationValidation。
+- Repository evidence: 实际五参构造器与额外测试构造器按反射区分。
+- Dependencies and consumers: 原两个具名 Bean、Root coordinator 及实际 HTTPS fixtures。
+- Contract/signature changes: 五参公开类型和包内测试构造调用方式稳定。
+- Input/output and state mapping: 构造注入 final 依赖，初始化保留 strict mapper/codec 和允许地址约束。
+- Error and edge behavior: 非法 Gateway 配置仍启动拒绝；测试备用构造不参与注入。
+- Standards impact: MC-BEAN-001、MC-VALID-001、MC-SCOPE-001、MC-TEST-001。
+- Literal rule enforcement: Rule 1, Rule 2, Rule 3, Rule 4, Rule 5, Rule 6, Rule 7, Rule 9, Rule 10, Rule 11 按 source diff 和验证门禁复核。
+- Required change: 验证显式注入、完整限定、测试备用构造不参与 DI；隔离 Spring 真装配、坏配置、原 TLS 回归。
+- Verification contribution: §8 TEST-006。
+- After this file: scope 独立，可按既有计划与最终审查继续。
+
+#### File 2 — `MODIFY stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressReplicaAckService.java`
+
+- Purpose: 使用 Lombok 与复制 Qualifier，五个 final 依赖，原本严格 Jackson 派生；保留 fixture 的端口分支。
+- Why now: 完成最终 MC-BEAN-001 与 Rule 4 审查。
+- Symbols: TenantIngressReplicaAckService。
+- Repository evidence: 现手写 public 五参适配，同时 fixture 接受实际本机端口。
+- Dependencies and consumers: 原两个具名 Bean、Root coordinator 及实际 HTTPS fixtures。
+- Contract/signature changes: 五参公开类型和包内测试构造调用方式稳定。
+- Input/output and state mapping: 构造注入 final 依赖，初始化保留 strict mapper/codec 和允许地址约束。
+- Error and edge behavior: 非法 Gateway 配置仍启动拒绝；测试备用构造不参与注入。
+- Standards impact: MC-BEAN-001、MC-VALID-001、MC-SCOPE-001、MC-TEST-001。
+- Literal rule enforcement: Rule 1, Rule 2, Rule 3, Rule 4, Rule 5, Rule 6, Rule 7, Rule 9, Rule 10, Rule 11 按 source diff 和验证门禁复核。
+- Required change: 使用 Lombok 与复制 Qualifier，五个 final 依赖，原本严格 Jackson 派生；保留 fixture 的端口分支。
+- Verification contribution: §8 TEST-006。
+- After this file: scope 独立，可按既有计划与最终审查继续。
+
+#### File 3 — `MODIFY stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressProbeService.java`
+
+- Purpose: 用 Lombok 与复制 Qualifier，五个 final 依赖，Spring 初始化时完成原派生和验证；额外 fixture 的端口、resolver 传入依旧独立。
+- Why now: 完成最终 MC-BEAN-001 与 Rule 4 审查。
+- Symbols: TenantIngressProbeService。
+- Repository evidence: 现手写 public 五参，同时在构造检查请求预算和获准实际地址。
+- Dependencies and consumers: 原两个具名 Bean、Root coordinator 及实际 HTTPS fixtures。
+- Contract/signature changes: 五参公开类型和包内测试构造调用方式稳定。
+- Input/output and state mapping: 构造注入 final 依赖，初始化保留 strict mapper/codec 和允许地址约束。
+- Error and edge behavior: 非法 Gateway 配置仍启动拒绝；测试备用构造不参与注入。
+- Standards impact: MC-BEAN-001、MC-VALID-001、MC-SCOPE-001、MC-TEST-001。
+- Literal rule enforcement: Rule 1, Rule 2, Rule 3, Rule 4, Rule 5, Rule 6, Rule 7, Rule 9, Rule 10, Rule 11 按 source diff 和验证门禁复核。
+- Required change: 用 Lombok 与复制 Qualifier，五个 final 依赖，Spring 初始化时完成原派生和验证；额外 fixture 的端口、resolver 传入依旧独立。
+- Verification contribution: §8 TEST-006。
+- After this file: scope 独立，可按既有计划与最终审查继续。
+
+#### File 4 — `MODIFY docs/egon/plan/2026-12-02-11-49-tenant-ingress-publisher-evidence.md`
+
+- Purpose: 记录实际 RED/GREEN，单独提交，保留 Phase 4B 现场验证范围。
+- Why now: 完成最终 MC-BEAN-001 与 Rule 4 审查。
+- Symbols: Step 5 evidence。
+- Repository evidence: Step 4 范围和 Spring 名称已可复核。
+- Dependencies and consumers: 原两个具名 Bean、Root coordinator 及实际 HTTPS fixtures。
+- Contract/signature changes: 五参公开类型和包内测试构造调用方式稳定。
+- Input/output and state mapping: 构造注入 final 依赖，初始化保留 strict mapper/codec 和允许地址约束。
+- Error and edge behavior: 非法 Gateway 配置仍启动拒绝；测试备用构造不参与注入。
+- Standards impact: MC-BEAN-001、MC-VALID-001、MC-SCOPE-001、MC-TEST-001。
+- Literal rule enforcement: Rule 1, Rule 2, Rule 3, Rule 4, Rule 5, Rule 6, Rule 7, Rule 9, Rule 10, Rule 11 按 source diff 和验证门禁复核。
+- Required change: 记录实际 RED/GREEN，单独提交，保留 Phase 4B 现场验证范围。
+- Verification contribution: §8 TEST-006。
+- After this file: scope 独立，可按既有计划与最终审查继续。
+
+- Validation working directory: `04233d6` 的独立源码归档，JDK 25 与隔离 Maven COW。
+- Verification command: `mvn -B -o -Daether.enhancedLocalRepository.trackingFilename=.codex-ingress-offline -Dmaven.repo.local=/private/tmp/stellar-tenant-phase4a/maven-phase4a -pl stellar-enclosure-yuheng-admin -am -Dtest=TenantIngressProbeServiceTest,TenantIngressReplicaAckServiceTest,TenantIngressHttpsClientTest -Dsurefire.failIfNoSpecifiedTests=false test`。
+- Expected result: Scoped Spring 构造和两条真实 TLS 业务回归全部通过。
+- Failure returns to: service 构造生成或生命周期 owning path；保留日志。
+- Completion criteria: 明确 RED 和 GREEN，strict Plan 与精确阶段提交。
+- Rollback: 回退这一规范纠正提交，原取证契约与数据库状态保持。
+- Commit paths: `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressProbeServiceTest.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressReplicaAckService.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressProbeService.java`, `docs/egon/plan/2026-12-02-11-49-tenant-ingress-publisher-evidence.md`。
+- Commit: `fix(ingress): generate qualified evidence service injection`。
+
 ## 8. Test, Validation, and Quality Gates
 
 | Test | Command / method | Objective proof |
@@ -530,6 +615,8 @@ Time contract: Required
 
 | TEST-005 | 停用 DNS/HTTPS fixture 与启用、ACK、限流回归。 | retained approved applications 不妨碍双域真实 404；未知/重复和非 404 拒绝。 |
 
+| TEST-006 | 取证服务生成字节码构造反射、实际 Spring 生命周期、原本机 HTTPS 套件。 | 五参 Autowired 与精确 Qualifier，备用构造不注入；坏配置不启动。 |
+
 ## 9. Migration, Compatibility, Rollout, and Rollback
 
 独立 publisher 默认关闭，无 SQL、镜像、RBAC、cluster 或 remote refs 原地操作。只有后续受审部署下发真实 DNS、证书挂载、publisher 身份和策略。普通 URL publisher 沿用已有 transport 和行为。
@@ -538,9 +625,9 @@ Time contract: Required
 
 | Requirement | Step | Check |
 | --- | --- | --- |
-| PLAN-REQ-001 | 1, 3 | TEST-001, TEST-003, TEST-004 |
-| PLAN-REQ-002 | 2 | TEST-002, TEST-003 |
-| PLAN-REQ-003 | 2, 4 | TEST-002, TEST-003, TEST-005 |
+| PLAN-REQ-001 | 1, 3, 5 | TEST-001, TEST-003, TEST-004, TEST-006 |
+| PLAN-REQ-002 | 2, 5 | TEST-002, TEST-003, TEST-006 |
+| PLAN-REQ-003 | 2, 4, 5 | TEST-002, TEST-003, TEST-005, TEST-006 |
 
 ## 11. Risks, Blockers, and User Decisions
 
@@ -608,6 +695,15 @@ Time contract: Required
 | RED | On `55f407f`, the fixture with `enabled=false` and retained `portal,tianshu` produced `TENANT_INGRESS_PROBE_INVALID` before outbound probing. Log `consumer-disabled-red.log`. |
 | GREEN | `consumer-disabled-green.log` records 17 focused cases passed, with no failures/errors/skips. The repaired disabled fixture sees exactly two HTTPS requests, app root and auth Discovery, each returning 404 without Authorization or any candidate challenge headers. Unknown or duplicate applications reach neither DNS nor HTTPS. |
 | Scope | Shared known/unique application validation also applies to enabled targets, and only enabled targets exercise snapshot/config/OIDC success. No TLS or ACK behavior, wire model, persistence, or deployment scope changes. |
+
+#### Step 5 execution evidence
+
+| Check | Evidence |
+| --- | --- |
+| RED | `consumer-injection-red.log` on baseline `04233d6` reports zero annotated constructors where the required public five-argument injection constructor is expected. |
+| GREEN | `consumer-injection-green.log` records 19 passing with no failure, error or skip. Reflection finds each generated public five-argument constructor as the only `@Autowired` constructor and all five named qualifiers. The package test constructor has no injection annotation. |
+| Lifecycle | A real Spring context starts both named business services with two Clock candidates and the correct named one. The context with duplicate Gateway addresses fails during Probe's `@PostConstruct` with `TENANT_INGRESS_PROBE_INVALID`. Actual loopback TLS ACK/probe cases also pass. |
+| Scope | Exact four existing paths. Rule 4 and MC-BEAN-001 closed using source `@RequiredArgsConstructor`, immutable injected fields, repository `lombok.config` and generated parameter reflection. No Root config, dependencies, wire, deployment or persistence edits. |
 
 ### 12.6 Final verdict
 
