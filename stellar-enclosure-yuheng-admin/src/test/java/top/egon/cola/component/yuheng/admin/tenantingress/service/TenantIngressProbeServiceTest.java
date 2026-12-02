@@ -121,11 +121,29 @@ class TenantIngressProbeServiceTest {
         scenario = ScenarioEnum.DISABLED;
         var client = client(List.of(LOOPBACK.getHostAddress()), (host, timeout) -> Set.of(LOOPBACK), new AtomicInteger());
         List<ProbeEvidenceDTO> proof = client.probe("2", new CurrentTargetResult("demo", APP, AUTH, false, "2",
-                List.of(), null, List.of()), TARGET_BUDGET);
+                List.of("portal", "tianshu"), null, List.of()), TARGET_BUDGET);
         assertThat(proof).extracting(ProbeEvidenceDTO::kind).containsExactly(ProbeKindEnum.DISABLED_HOST, ProbeKindEnum.DISABLED_AUTH);
         assertThat(proof).extracting(ProbeEvidenceDTO::statusCode).containsOnly(404);
         assertThat(proof).extracting(ProbeEvidenceDTO::revision).containsOnly("2");
+        assertThat(REQUESTS).extracting(RequestVO::path).containsExactly("/", DISCOVERY);
         assertThat(REQUESTS).extracting(RequestVO::authorization).containsOnlyNulls();
+        assertThat(REQUESTS).extracting(RequestVO::nonce).containsOnlyNulls();
+        assertThat(REQUESTS).extracting(RequestVO::digest).containsOnlyNulls();
+        assertThat(REQUESTS).extracting(RequestVO::expiresAt).containsOnlyNulls();
+    }
+
+    @Test void disabledBindingRejectsUnknownOrRepeatedApplicationsBeforeOutboundRequests() throws Exception {
+        var resolutions = new AtomicInteger();
+        var client = client(List.of(LOOPBACK.getHostAddress()), (host, timeout) -> {
+            resolutions.incrementAndGet();
+            return Set.of(LOOPBACK);
+        }, new AtomicInteger());
+        for (var applications : List.of(List.of("portal", "other"), List.of("portal", "portal"))) {
+            var target = new CurrentTargetResult("demo", APP, AUTH, false, "2", applications, null, List.of());
+            assertThatThrownBy(() -> client.probe("2", target, TARGET_BUDGET)).hasMessage("TENANT_INGRESS_PROBE_INVALID");
+        }
+        assertThat(resolutions).hasValue(0);
+        assertThat(REQUESTS).isEmpty();
     }
 
     @Test void probe401InvalidatesOnlyTheConfiguredProbeCredentialAndNeverRetries() throws Exception {

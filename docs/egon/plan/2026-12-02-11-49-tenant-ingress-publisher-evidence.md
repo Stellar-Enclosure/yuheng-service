@@ -449,6 +449,75 @@ Time contract: Required
 - Commit paths: `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressHttpsClientTest.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/config/TenantIngressPublisherProperties.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/domain/dto/TenantIngressPublicationDTO.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressHttpsClient.java`, `docs/egon/plan/2026-12-02-11-49-tenant-ingress-publisher-evidence.md`。
 - Commit: `fix(ingress): validate publisher configuration and authority wire`。
 
+### Step 4 — 保留停用条目的固定应用列表并观察双域拒绝
+
+- Requirements: PLAN-REQ-003
+- Dependencies: Step 2 `0eaabe2`、Step 3 `f50e528`、现交付分支 `55f407f`；已接收的 Phase 0 schema 保留含 portal 的 applications，天枢 Resolve 使用原列表。
+- Baseline state: 探测错误地把停用当作 applications 空集合，合法天枢停用响应在 DNS 前失败。
+- Observable outcome: 合法停用条目无论保留多少已知应用，实际探测仅覆盖 app 根与 auth Discovery，二者均以无凭据的 HTTPS 404 作为证据；未知或重复应用拒绝。
+- End state: 原列表继续用于天枢 scope 和 Root head 比较，启用探测沿用原材料与路径校验。
+- Test-first gate: Required — 把实际 TLS fixture 的停用响应改为 Schema 合法的 portal/tianshu，观察旧探测在 DNS 前返回 TENANT_INGRESS_PROBE_INVALID。
+- Manual Checks: `MC-ARCH-001, MC-REUSE-001, MC-DEP-001, MC-NAME-001, MC-VALID-001, MC-MODEL-001, MC-CONVERT-001, MC-LOG-001, MC-BEAN-001, MC-UTIL-001, MC-JSON-001, MC-TIME-001, MC-CONFIG-001, MC-PATTERN-001, MC-SCOPE-001, MC-TEST-001, MC-BLOCKER-001`
+- Literal Rules: `Rule 1, Rule 2, Rule 3, Rule 4, Rule 5, Rule 6, Rule 7, Rule 9, Rule 10, Rule 11`
+- Ordered files:
+
+#### File 1 — `MODIFY stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressProbeServiceTest.java`
+
+- Purpose: 使用天枢真实型非空 applications，要求两个路径与 404、无 bearer、无 probe header；未知和重复应用应在任何出站前失败。
+- Why now: 修复已实现探测与实际原 wire 的单点差异。
+- Symbols: aDisabledBindingReportsActual404WithoutCredentialOrInventedRevisionHeaders。
+- Repository evidence: 已存在真实 HTTPS fixture 和启停行为断言。
+- Dependencies and consumers: 现 ProbeService/CurrentTargetResult 及 Root coordinator。
+- Contract/signature changes: 当前私有 DTO、owner Schema、启用 API 与调用签名保持原约定。
+- Input/output and state mapping: target enabled 为 false 时返回两项负向观察证据。
+- Error and edge behavior: 未知、重复或真实 HTTPS 非 404 仍拒绝；无启用凭据进入停用分支。
+- Standards impact: MC-ARCH-001、MC-REUSE-001、MC-VALID-001、MC-SCOPE-001、MC-TEST-001。
+- Literal rule enforcement: Rule 1, Rule 2, Rule 3, Rule 4, Rule 5, Rule 6, Rule 7, Rule 9, Rule 10, Rule 11 在本次 diff 和负向用例可复核。
+- Required change: 使用天枢真实型非空 applications，要求两个路径与 404、无 bearer、无 probe header；未知和重复应用应在任何出站前失败。
+- Verification contribution: §8 TEST-005。
+- After this file: 保持原 wire 并独立提交纠正。
+
+#### File 2 — `MODIFY stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressProbeService.java`
+
+- Purpose: 统一校验已知且不重复应用集合；只对启用目标校验 material 并逐应用找路径；停用只走两个原负向请求。
+- Why now: 修复已实现探测与实际原 wire 的单点差异。
+- Symbols: TenantIngressProbeService.observe / requireMaterial。
+- Repository evidence: Schema applications 非空与 portal 对不同 enabled 状态同样成立，天枢 CurrentTargetResult 保留 document.applications。
+- Dependencies and consumers: 现 ProbeService/CurrentTargetResult 及 Root coordinator。
+- Contract/signature changes: 当前私有 DTO、owner Schema、启用 API 与调用签名保持原约定。
+- Input/output and state mapping: target enabled 为 false 时返回两项负向观察证据。
+- Error and edge behavior: 未知、重复或真实 HTTPS 非 404 仍拒绝；无启用凭据进入停用分支。
+- Standards impact: MC-ARCH-001、MC-REUSE-001、MC-VALID-001、MC-SCOPE-001、MC-TEST-001。
+- Literal rule enforcement: Rule 1, Rule 2, Rule 3, Rule 4, Rule 5, Rule 6, Rule 7, Rule 9, Rule 10, Rule 11 在本次 diff 和负向用例可复核。
+- Required change: 统一校验已知且不重复应用集合；只对启用目标校验 material 并逐应用找路径；停用只走两个原负向请求。
+- Verification contribution: §8 TEST-005。
+- After this file: 保持原 wire 并独立提交纠正。
+
+#### File 3 — `MODIFY docs/egon/plan/2026-12-02-11-49-tenant-ingress-publisher-evidence.md`
+
+- Purpose: 记录行为 RED/GREEN、精确 three paths 及后续 4B 环境条件。
+- Why now: 修复已实现探测与实际原 wire 的单点差异。
+- Symbols: Step 4 evidence。
+- Repository evidence: Step 2/3 已独立提交并保留原 ownership。
+- Dependencies and consumers: 现 ProbeService/CurrentTargetResult 及 Root coordinator。
+- Contract/signature changes: 当前私有 DTO、owner Schema、启用 API 与调用签名保持原约定。
+- Input/output and state mapping: target enabled 为 false 时返回两项负向观察证据。
+- Error and edge behavior: 未知、重复或真实 HTTPS 非 404 仍拒绝；无启用凭据进入停用分支。
+- Standards impact: MC-ARCH-001、MC-REUSE-001、MC-VALID-001、MC-SCOPE-001、MC-TEST-001。
+- Literal rule enforcement: Rule 1, Rule 2, Rule 3, Rule 4, Rule 5, Rule 6, Rule 7, Rule 9, Rule 10, Rule 11 在本次 diff 和负向用例可复核。
+- Required change: 记录行为 RED/GREEN、精确 three paths 及后续 4B 环境条件。
+- Verification contribution: §8 TEST-005。
+- After this file: 保持原 wire 并独立提交纠正。
+
+- Validation working directory: `55f407f` 的纯本机源码归档，JDK 25 与现有隔离 Maven。
+- Verification command: `mvn -B -o -Daether.enhancedLocalRepository.trackingFilename=.codex-ingress-offline -Dmaven.repo.local=/private/tmp/stellar-tenant-phase4a/maven-phase4a -pl stellar-enclosure-yuheng-admin -am -Dtest=TenantIngressProbeServiceTest,TenantIngressHttpsClientTest,TenantIngressReplicaAckServiceTest -Dsurefire.failIfNoSpecifiedTests=false test`。
+- Expected result: RED 后定向测试全绿，两个真实负向 HTTPS 路径均验证。
+- Failure returns to: 独立 ProbeService 或其本机 fixture。
+- Completion criteria: strict Plan 通过，scope 三个精确路径，旧 scope 和传输边界保持；离线验证全部通过。
+- Rollback: 回退本次独立 ProbeService 纠正提交；没有持久化写入。
+- Commit paths: `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressProbeServiceTest.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressProbeService.java`, `docs/egon/plan/2026-12-02-11-49-tenant-ingress-publisher-evidence.md`。
+- Commit: `fix(ingress): probe disabled bindings with retained applications`。
+
 ## 8. Test, Validation, and Quality Gates
 
 | Test | Command / method | Objective proof |
@@ -458,6 +527,8 @@ Time contract: Required
 | TEST-003 | strict Plan、`git diff --cached --check` 和 exact paths，比较原 Maven JAR checksum。 | Scope/受控环境约束。 |
 
 | TEST-004 | 32 MiB transport caller、Spring Boot enabled/endpoint groups 和 Authority DTO semantic metadata。 | 正确空 head、普通非空结构与启用配置通过；无效字段关闭。 |
+
+| TEST-005 | 停用 DNS/HTTPS fixture 与启用、ACK、限流回归。 | retained approved applications 不妨碍双域真实 404；未知/重复和非 404 拒绝。 |
 
 ## 9. Migration, Compatibility, Rollout, and Rollback
 
@@ -469,7 +540,7 @@ Time contract: Required
 | --- | --- | --- |
 | PLAN-REQ-001 | 1, 3 | TEST-001, TEST-003, TEST-004 |
 | PLAN-REQ-002 | 2 | TEST-002, TEST-003 |
-| PLAN-REQ-003 | 2 | TEST-002, TEST-003 |
+| PLAN-REQ-003 | 2, 4 | TEST-002, TEST-003, TEST-005 |
 
 ## 11. Risks, Blockers, and User Decisions
 
@@ -529,6 +600,14 @@ Time contract: Required
 | Configuration contract | Root owning `Enabled` cascades to exact `Authority` and `Receiver` roles. Regression verified complete configuration, missing receiver, role-specific URL and Host, inconsistent TENANT/PLATFORM identity, and out-of-range request duration. |
 | Authority shape | Default Jakarta validation covers nullable empty head, complete nonempty head, cascading tenant and snapshot validation and fixed control state. The test detects invalid `revision` and nested `targets[0].fence`. Existing strict Jackson tests cover lexical wire handling. |
 | Runtime boundary | Real deployment DNS, CA, OAuth, Cilium, Kubelet and five candidate receiver endpoints remain for separate Phase 4B. |
+
+#### Step 4 execution evidence
+
+| Check | Evidence |
+| --- | --- |
+| RED | On `55f407f`, the fixture with `enabled=false` and retained `portal,tianshu` produced `TENANT_INGRESS_PROBE_INVALID` before outbound probing. Log `consumer-disabled-red.log`. |
+| GREEN | `consumer-disabled-green.log` records 17 focused cases passed, with no failures/errors/skips. The repaired disabled fixture sees exactly two HTTPS requests, app root and auth Discovery, each returning 404 without Authorization or any candidate challenge headers. Unknown or duplicate applications reach neither DNS nor HTTPS. |
+| Scope | Shared known/unique application validation also applies to enabled targets, and only enabled targets exercise snapshot/config/OIDC success. No TLS or ACK behavior, wire model, persistence, or deployment scope changes. |
 
 ### 12.6 Final verdict
 

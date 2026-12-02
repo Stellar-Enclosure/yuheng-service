@@ -133,8 +133,9 @@ public final class TenantIngressProbeService {
         var snapshot = target.snapshot();
         String digest = snapshot == null ? null : snapshot.digest();
         if (digest != null && !DIGEST.matcher(digest).matches()) throw invalid();
-        TenantIngressSnapshotVO material = target.enabled() ? requireMaterial(revision, target) : null;
-        if (!target.enabled() && !target.applications().isEmpty()) throw invalid();
+        Set<String> applications = Set.copyOf(target.applications());
+        if (applications.size() != target.applications().size() || !APPLICATIONS.containsAll(applications)) throw invalid();
+        TenantIngressSnapshotVO material = target.enabled() ? requireMaterial(revision, target, applications) : null;
         var app = dns(target.host(), deadline);
         var auth = dns(target.authHost(), deadline);
         if (!target.enabled()) {
@@ -145,7 +146,7 @@ public final class TenantIngressProbeService {
         proofs.add(evidence(APP_DNS, target.host(), null, revision, digest, nonce(), 0, dnsDigest(app)));
         proofs.add(evidence(AUTH_DNS, target.authHost(), null, revision, digest, nonce(), 0, dnsDigest(auth)));
         for (String appCode : APPLICATIONS) {
-            ProbeKindEnum kind = target.applications().contains(appCode) ? CONFIG : DISABLED_APP;
+            ProbeKindEnum kind = applications.contains(appCode) ? CONFIG : DISABLED_APP;
             proofs.add(request(kind, target.host(), appCode, PORTAL_PATHS.get(appCode), revision, digest, app,
                     deadline, material));
         }
@@ -157,18 +158,16 @@ public final class TenantIngressProbeService {
         return List.copyOf(proofs);
     }
 
-    private TenantIngressSnapshotVO requireMaterial(String revision, CurrentTargetResult target) {
+    private TenantIngressSnapshotVO requireMaterial(String revision, CurrentTargetResult target, Set<String> applications) {
         var snapshot = target.snapshot();
         if (snapshot == null || !revision.equals(snapshot.revision())
-                || !Set.of("PREPARED", "SERVING").contains(snapshot.state()) || !target.applications().contains("portal")
-                || target.applications().size() > APPLICATIONS.size() || !APPLICATIONS.containsAll(target.applications())) throw invalid();
+                || !Set.of("PREPARED", "SERVING").contains(snapshot.state()) || !applications.contains("portal")) throw invalid();
         JsonNode raw = snapshot.material();
         if (!codec.digest(raw).equals(snapshot.digest())) throw invalid();
         var material = codec.decode(raw);
         if (!revision.equals(material.revision()) || !target.host().equals(material.host())
                 || !target.authHost().equals(material.authHost())
-                || !Set.copyOf(target.applications()).equals(material.configs().keySet())
-                || Set.copyOf(target.applications()).size() != target.applications().size()) throw invalid();
+                || !applications.equals(material.configs().keySet())) throw invalid();
         return material;
     }
 
