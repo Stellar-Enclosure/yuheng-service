@@ -406,6 +406,17 @@ Time contract: Required
 | Runtime limits | Netty fresh connections are bound to one peer without retries, redirects, proxy or decompression. The only non-pinned peer path is the deployment-fixed authority URI. |
 | Local evidence | `/private/tmp/stellar-tenant-phase4a/consumer-step1-red.log` and `/private/tmp/stellar-tenant-phase4a/consumer-step1-final.log`; existing Netty 1.3.8 was verified on Yuheng Admin compile dependency tree. |
 
+#### Step 2 execution evidence
+
+| Check | Evidence |
+| --- | --- |
+| Baseline | Fixed Kubernetes Route and Endpoint implementation commit `109464d`; Step 1 transport commit `dba5047`. |
+| RED | `consumer-step2-red.log` shows the valid TLS transport returned HTTP 200 to both fake ACK and fake OIDC discovery, and both semantic rejection assertions failed. |
+| GREEN | `consumer-step2-green.log`: 21 tests passed, zero failure/error/skip. Four ACK and five probe cases exercised actual loopback HTTPS. The other 12 cases covered the shared client, Endpoint inventory and fixed Route renderer. |
+| ACK | One real request coalesces two frozen targets on one observed replica. Nonce/receiver/Pod identity, process UUID, known tuple exactness, positive fresh TTL, missing readiness, inconsistent incarnations, 401 invalidation and previous-proof non-reuse are checked. |
+| Probe | Actual Gateway-path request fixture verifies exact challenge echo, safe JS, Discovery, JWKS, disabled HTTP 404, wrong DNS membership, reaching a required IP, redirects and 401. Test-injected DNS sets isolate evidence checking from deployment DNS. Actual DNS authority and Kubernetes/certificate acceptance remain in Phase 4B. |
+| Scope and compatibility | Per-Step exact paths, strict Plan, `git diff --cached --check`. Consumer remains read-only, no cluster or real identity changes. |
+
 ### 12.6 Final verdict
 
 PASS — Ready for user review
