@@ -180,20 +180,32 @@ public class GatewayAdminSecurityConfiguration {
             String code) throws IOException {
         boolean delivered = status == HttpServletResponse.SC_UNAUTHORIZED
                 ? IdpSecurityObservationFilter.beforeAuthenticationFailure(request) : IdpSecurityObservationFilter.beforeAuthorizationDenied(request);
-        response.setStatus(delivered ? status : HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+        writeSecurityErrorBody(request, response, objectMapper,
+                delivered ? status : HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                delivered ? code : "OAUTH_AUDIT_DELIVERY_UNAVAILABLE");
+    }
+
+    /** Serializes the established envelope without changing an admission boundary's fixed status. */
+    static void writeSecurityErrorBody(HttpServletRequest request, HttpServletResponse response,
+            ObjectMapper objectMapper, int status, String code) throws IOException {
+        response.setStatus(status);
         response.setHeader("Cache-Control", "no-store");
-        if (delivered && status == HttpServletResponse.SC_UNAUTHORIZED) { response.setHeader("WWW-Authenticate", "Bearer"); }
+        if (status == HttpServletResponse.SC_UNAUTHORIZED) { response.setHeader("WWW-Authenticate", "Bearer"); }
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         if (isExposureRequest(request)) {
             exposureResponseHeaders(request, response);
-            String publicCode = delivered ? code : "OAUTH_AUDIT_DELIVERY_UNAVAILABLE";
-            objectMapper.writeValue(response.getOutputStream(), new GatewayAdminErrorVO(publicCode, publicCode,
+        }
+        if ("HEAD".equals(request.getMethod())) {
+            return;
+        }
+        if (isExposureRequest(request)) {
+            objectMapper.writeValue(response.getOutputStream(), new GatewayAdminErrorVO(code, code,
                     null, java.util.List.of(), Instant.now()));
             return;
         }
         objectMapper.writeValue(response.getOutputStream(), Map.of(
-                "code", delivered ? code : "OAUTH_AUDIT_DELIVERY_UNAVAILABLE",
-                "message", delivered ? code : "OAUTH_AUDIT_DELIVERY_UNAVAILABLE",
+                "code", code,
+                "message", code,
                 "timestamp", Instant.now().toString()
         ));
     }
