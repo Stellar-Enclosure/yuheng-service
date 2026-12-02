@@ -7,6 +7,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import top.egon.cola.component.common.mybatis.autoconfigure.EgonColaMybatisPlusProperties;
 
+import java.util.Arrays;
+
 /**
  * 中文说明：{@code GatewayAdminApplication} 是类型，位于当前 Gateway 模块的相关包中，负责网关管理端Application相关的职责与边界。
  * 持久化唯一入口是 Egon MyBatis-Plus 受守卫边界：实体由 {@link MapperScan} 逐包注册，JPA 实体扫描与
@@ -49,6 +51,10 @@ public class GatewayAdminApplication {
     public static void main(String[] args) {
         if (args.length > 0 && "migrate-only".equals(args[0])) {
             top.egon.cola.component.yuheng.admin.config.GatewayPersistenceMigrationCli.run(args);
+            return;
+        }
+        if (args.length > 0 && TenantIngressPublisherApplication.COMMAND.equals(args[0])) {
+            TenantIngressPublisherApplication.run(Arrays.copyOfRange(args, 1, args.length));
             return;
         }
         SpringApplication.run(GatewayAdminApplication.class, args);

@@ -109,6 +109,7 @@ Time contract: Required
 - CREATE `docs/egon/plan/2026-12-02-11-55-tenant-ingress-phase4a-reconciliation.md` — Step 1
 - CREATE `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressReconcilerTest.java` — Step 2
 - CREATE `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/config/TenantIngressPublisherConfigurationTest.java` — Step 2
+- CREATE `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/converter/TenantIngressRouteEvidenceConverter.java` — Step 2
 - CREATE `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressReconciler.java` — Step 2
 - CREATE `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/config/TenantIngressPublisherConfiguration.java` — Step 2
 - CREATE `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/bootstrap/TenantIngressPublisherApplication.java` — Step 2
@@ -266,6 +267,12 @@ Time contract: Required
 
 ### Step 2 — 持续发布Gate、排空与独立进程
 
+- Execution state: Committed（本节随本Step精确源码提交；完整SHA由交付索引保存，避免提交自身SHA自引用）；baseline `55f407f6237b748fe76fc19c0be0da0999efb66f`，Step 1 已提交，网络 `f50e5289` 与 K8s `109464d3` 已提交；进入时本仓工作区干净。
+- Intent-preserving detail: 副本库存以相同全部模板的 union 前后各读取一次；初始和最终 ACK 按物理 Pod 合并，进程映射必须完全相等，报告前重查最终 ACK 单调有效性。应用移除的 entry/portal 更新同样需排空，缺 ACK 时独立旧子 Route 仍可在双排空后撤销。历史六槽允许未收到 controller condition 的 observedGeneration 为空，但外来/读取失败/形状错误不构成无引用证明。DB 排空比较 fresh PRIMARY `issuedAt` 与 `drainNotBefore`，本地另等 18 秒；不是 publisher wall clock。
+- Review-driven refinement: 初轮实现后6项决定性RED复现合法停用apps、最后authority读取耗尽ACK、history旧Route观测重盖时间、跨版本物理REVOKED排空起点、外来Route冲突不能UI retry。原需求不变：Route渲染仅使用effective enabled apps，原wire apps留作身份比较；每次history副作用前重读六槽并以本地monotonic10秒约束观测年龄，实际POST前重查最终ACK；所有REVOKED prior满足最终排空，Route撤销另外按本head失效版本守卫；确定的ownership冲突回写完整FAILED逐项回执。必要单向Route模型投影新增上述一个Converter路径（本仓现依赖足够）。上游网络停用探测corrective `04233d6c`已提交，最终归档包含该先决。
+- Failure observation refinement: 第二轮2项实际RED证明，FAILED/OBSERVE也不能将authority往返前的旧Route事实重盖为新时间。确定Route冲突在报告前重新取六槽并重新判断；每个报告都强制在最后authority读后执行显式monotonic freshness gate，移除无gate的报告重载。正常等待则保留PUBLISHING，不用陈旧证据制造持久FAILED。
+- Scheduling detail: 一个在途管线、一个有界调度器及有限 probe pool；预算在每个外呼/每次授权副作用前后检查，单次 K8s 操作沿已验证超时和分页上界。超时后不能签发任何 Route 写许可或成功回执。启动调度由精确独立 CLI 在 Spring 容器就绪后显式执行；窄上下文测试不触发环境调用。
+
 - Requirements: PLAN-REQ-002, PLAN-REQ-003, PLAN-REQ-004
 - Dependencies: 本Plan Step1、K8s与网络Step2提交，真实Tian报告与Starter已隔离验证。
 - Baseline state: Step锁时记录实际HEAD、他人已提交路径及原protected状态，未有本Step目标行为。
@@ -308,7 +315,23 @@ Time contract: Required
 - Verification contribution: TEST-003 验证上述行为，不重复以本地渲染当实际外部拨测。
 - After this file: 该责任形成可复查的阶段输出，下一文件无需发明跨服务协议。
 
-#### File 3 — `CREATE stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressReconciler.java`
+#### File 3 — `CREATE stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/converter/TenantIngressRouteEvidenceConverter.java`
+
+- Purpose: 将已验证Route事实投影为唯一回执wire，消除手工模型转换。
+- Symbols: `TenantIngressRouteEvidenceConverter.toTarget`。
+- Repository evidence: 现Admin的MapStruct1.6.3及BaseForwardConverter，GatewayUrlExposureViewConverter已有相同单向投影惯例。
+- Dependencies and consumers: 只依赖同业务RouteEvidenceBO和RouteEvidenceDTO；Reconciler通过现Mappers工厂使用生成器结果。
+- Why now: 测试已先锁定完整回执，组装前提供必要模型投影。
+- Contract/signature changes: 新增一个单向Mapper接口，无REST/DTO或依赖变化。
+- Input/output and state mapping: 长整型R/fence精确字符串、null保持null；observedGeneration仅使用两个控制条件一致时的值。
+- Error and edge behavior: 显式unmappedTarget ERROR，空对象/未观察条件不能伪造当前代次。
+- Required change: MapStruct接口继承Egon BaseForwardConverter，消费其生成实现，无手工setter或JSON映射。
+- Standards impact: MC-CONVERT-001 改 Applicable；MC-MODEL/JSON/REUSE及Rule3以现组件及生成源码关闭。
+- Literal rule enforcement: Rule 1, Rule 2, Rule 3, Rule 4, Rule 5, Rule 6, Rule 7, Rule 9, Rule 10, Rule 11；MapStruct接口不是受管具体业务Bean，不增加注入构造。
+- Verification contribution: TEST-002的完整回执和缺controller generation/超JS安全整型的投影断言，以及生成源码复核。
+- After this file: 管线只组合已生成的Route投影与真实ACK/probe证据。
+
+#### File 4 — `CREATE stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressReconciler.java`
 
 - Purpose: 协调从权威到真实Gate再到回执。
 - Symbols: `TenantIngressReconciler.reconcile/start/close/ReconcileResult`。
@@ -324,7 +347,7 @@ Time contract: Required
 - Verification contribution: TEST-002 验证上述行为，不重复以本地渲染当实际外部拨测。
 - After this file: 该责任形成可复查的阶段输出，下一文件无需发明跨服务协议。
 
-#### File 4 — `CREATE stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/config/TenantIngressPublisherConfiguration.java`
+#### File 5 — `CREATE stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/config/TenantIngressPublisherConfiguration.java`
 
 - Purpose: 装配独立权限受限的发布进程。
 - Symbols: `TenantIngressPublisherConfiguration`。
@@ -340,7 +363,7 @@ Time contract: Required
 - Verification contribution: TEST-003 验证上述行为，不重复以本地渲染当实际外部拨测。
 - After this file: 该责任形成可复查的阶段输出，下一文件无需发明跨服务协议。
 
-#### File 5 — `CREATE stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/bootstrap/TenantIngressPublisherApplication.java`
+#### File 6 — `CREATE stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/bootstrap/TenantIngressPublisherApplication.java`
 
 - Purpose: 启动不扫描管理后端的应用。
 - Symbols: `TenantIngressPublisherApplication.run`。
@@ -356,7 +379,7 @@ Time contract: Required
 - Verification contribution: TEST-003 验证上述行为，不重复以本地渲染当实际外部拨测。
 - After this file: 该责任形成可复查的阶段输出，下一文件无需发明跨服务协议。
 
-#### File 6 — `MODIFY stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/bootstrap/GatewayAdminApplication.java`
+#### File 7 — `MODIFY stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/bootstrap/GatewayAdminApplication.java`
 
 - Purpose: 保持旧主入口并接通显式新角色。
 - Symbols: `GatewayAdminApplication.main`。
@@ -378,8 +401,50 @@ Time contract: Required
 - Failure returns to: 当前owning文件或明确先决组件，保持Step In Progress。
 - Completion criteria: 正/负及失败路径、17MC/10Rule、strictPlan和git diff --check逐项通过，原保护状态不变。
 - Rollback: 仅本步骤源码回退；实际Route撤销/DDL/恢复仍受4B授权和单调排空规则。
-- Commit paths: `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressReconcilerTest.java`, `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/config/TenantIngressPublisherConfigurationTest.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressReconciler.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/config/TenantIngressPublisherConfiguration.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/bootstrap/TenantIngressPublisherApplication.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/bootstrap/GatewayAdminApplication.java`，并更新本Plan原有执行证据。
+- Commit paths: `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/converter/TenantIngressRouteEvidenceConverter.java`, `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressReconcilerTest.java`, `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/config/TenantIngressPublisherConfigurationTest.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressReconciler.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/config/TenantIngressPublisherConfiguration.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/bootstrap/TenantIngressPublisherApplication.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/bootstrap/GatewayAdminApplication.java`，并更新本Plan原有执行证据。
 - Commit: `feat(ingress): reconcile tenant routes through verified publication gates`。
+
+#### Step 2 执行证据
+
+- 最终先决：`a1a4443b96edee8466135676013cfacb3dce00e4`，包含网络原Step的停用应用与Lombok构造corrective；天枢权威为 `765a7a9493e179cac2d43e9572b20674edd5d21a`。Root自身Step1已提交 `55f407f6237b748fe76fc19c0be0da0999efb66f`。
+- RED：初始可编译stub的真实正例得到 expected SUCCESS / actual PUBLISHING；独立review的22项中6项预期失败、0错误（合法停用、末次读取后ACK过期、history重读/年龄、物理REVOKED、所有权冲突）；第二轮2项均为 expected PUBLISHING / actual FAILED，证明失败观测也须保留真实年龄。均为本机正常JUnit，非编译错误或缺fixture。
+- GREEN：最终18个类共 **152项，0失败、0错误、0跳过**，JDK25、离线COW Maven。含Root26、真实Spring配置6、真实TLS authority/ACK/probe、固定Renderer/K8s库存，以及旧发布器/配置/架构/双连接器回归。Root周期测试实际启动调度器，从空head发现未发通知的新head并完成，单在途和100目标两轮批量ACK均覆盖。
+- `scripts/verify-tenant-ingress-route-fixtures.py` 对实际Java输出验证36条HTTPRoute覆盖8种启用组合，整停用0条；原frozen Schema29和双fixture路由/CRD/204匹配回归仍通过。823个保护文件、四前端HEAD/status/dist和原Maven Starter均与基线一致。
+- 独立只读复核已关闭全部已报告finding。最终成功、history及失败报告无无gate旁路；最后authority读后重新检查monotonic证据期限。MapStruct生成器实际输出正确的精确十进制字符串和nullable observedGeneration，未创造控制器确认。
+- 核心日志：`/private/tmp/stellar-tenant-phase4a/root-final-acceptance.log`；各RED日志同目录；稳定汇总、完整命令、逐提交路径和最终Spec审计写入 platform-deploy 的 `evidence/pve-test/2026-12-02-tenant-ingress-phase4a/`。scope为七个源码/测试文件和本Plan，共8个精确路径。
+
+| Check ID | Applicability | Status | Evidence | Finding | Required action/exception |
+| --- | --- | --- | --- | --- | --- |
+| MC-ARCH-001 | Applicable | PASS | 新类仍为Admin tenantingress service/config/converter和原bootstrap；PackageArchitecture3项通过 | 无新层或持久化 | None |
+| MC-REUSE-001 | Applicable | PASS | 固定Renderer/K8s/ACK/Probe、现OAuth SDK/Boot SSL/Jackson/Validation、现BaseForwardConverter | 复用足够 | None |
+| MC-DEP-001 | Applicable | PASS | 8路径无POM/新依赖；MapStruct1.6.3既有processor生成实现 | 无新增坐标 | None |
+| MC-NAME-001 | Applicable | PASS | Reconciler/Application/Configuration/Converter、内含Result与BO身份/证据键 | 角色明确 | None |
+| MC-VALID-001 | Applicable | PASS | 配置Enabled组一次校验；网络DTO已有owning-edge验证，管线仅状态/新鲜度/同head守卫；配置6项与取证回归 | 无新外部未校验入口 | None |
+| MC-MODEL-001 | Applicable | PASS | 私有身份键/ProbeResult不可变record及List.copyOf；不含Entity/PO | 合理immutable模型 | None |
+| MC-CONVERT-001 | Applicable | PASS | TenantIngressRouteEvidenceConverter继承BaseForwardConverter，实际生成类与大ID/null观察代次JUnit | 关闭初轮手工投影finding | None |
+| MC-LOG-001 | Applicable | PASS | Reconciler/Config使用Slf4j，只记环境、固定码/异常类型；纯bootstrap不承载业务或凭据 | 无原文/token/material | None |
+| MC-BEAN-001 | Applicable | PASS | 具名Bean、Root Lombok Autowired/Qualifier；callee a1a4443真实reflection及Spring双Clock限定注入 | 关闭原取证构造finding | None |
+| MC-UTIL-001 | Applicable | PASS | JDK集合/并发/java.time、Spring及已有MapStruct/Egon；没有新增Utils | allowlist符合 | None |
+| MC-JSON-001 | Applicable | PASS | 唯一Boot Jackson2 DTO、显式wire枚举码、Long转String由MapStruct；TLS协议与大ID测试 | 字段合同保持 | None |
+| MC-TIME-001 | Applicable | PASS | UTC Clock仅用于回执；nanoTime控制批次/18秒/10秒，PRIMARY issuedAt比较DB下界；wall jump和restart测试 | 不由wall续租或缩排空 | None |
+| MC-CONFIG-001 | Applicable | PASS | 独立CLI config name、external完整结构、profiles parity7项；普通Web上下文不装配 | 原profiles未改 | None |
+| MC-PATTERN-001 | Applicable | PASS | 明确单管线阶段、真实IO ports、opaque模板能力；状态最终由远端owner决定 | 无多余事件/runner | None |
+| MC-SCOPE-001 | Applicable | PASS | 精确8路径；原823保护、四前端/旧overlay/原Maven jar复算 | 无环境/推送 | None |
+| MC-TEST-001 | Applicable | PASS | 152项真实执行零跳过、上述RED/GREEN及36Route CRD；未把外部port fixture称为真实pve | 界限准确 | None |
+| MC-BLOCKER-001 | Applicable | PASS | 独立review finding全部关闭；原步骤corrective已提交且合并回归 | 本Step无未决项 | None |
+
+| Literal rule | Applicability | Status | Diff/path/symbol evidence | Test/static evidence | Finding | Required action/exception |
+| --- | --- | --- | --- | --- | --- | --- |
+| Rule 1 | Applicable | PASS | Application/Configuration/Converter/Reconciler及Result/BO后缀 | javac及Architecture测试 | 语义角色明确 | None |
+| Rule 2 | Applicable | PASS | properties Enabled一次、网络wire复用owning boundary，内部状态守卫 | 配置正负、旧head/attempt/fence/期限失败测试 | 无未保护外部输入 | None |
+| Rule 3 | Applicable | PASS | immutable records/List.copyOf；单向MapStruct BaseForwardConverter | 生成源码、nullable代次及大ID投影 | 无手工模型转换 | None |
+| Rule 4 | Applicable | PASS | Slf4j/具名Bean/final+Autowired Lombok+Qualifier，a1a4443callee修正 | 真Spring与reflection和完整回归 | 注入规范已闭合 | None |
+| Rule 5 | Applicable | PASS | java.time/并发/集合与现框架、无新Utils/坐标 | 8路径diff与POM不变 | allowlist符合 | None |
+| Rule 6 | Applicable | PASS | BootJackson2、唯一DTO枚举、精确R/fence文本 | 真TLS序列化与MapStruct测试 | wire不变 | None |
+| Rule 7 | Applicable | PASS | 只显式新CLI读受保护单结构配置 | 7项profile parity+6配置测试 | 旧环境配置保持 | None |
+| Rule 9 | Applicable | PASS | 管线/门禁/端口按真实变化点分责，单状态owner | 并发busy、周期补偿、全目标原子回执测试 | 简单字段无过度模式 | None |
+| Rule 10 | Applicable | PASS | Clock/Instant/Duration/LongSupplier纳秒 | 双时钟、重启、最终ACK及10秒事实期限 | 无java.util日期 | None |
+| Rule 11 | Applicable | PASS | 原三层Admin包、无新DB/Event，真实命令到天枢PRIMARY | 架构、旧发布器、真实PG owner前置证明 | 无混合结构 | None |
 
 ## 8. Test, Validation, and Quality Gates
 
@@ -419,7 +484,7 @@ Time contract: Required
 | MC-NAME-001 | Applicable | PASS | §4复用/状态和§7精确边界，§8对应实际验证 | 本Plan已完整列出要求，执行时以最终差异独立关闭 | 按Step执行不提前声称运行通过 |
 | MC-VALID-001 | Applicable | PASS | §4复用/状态和§7精确边界，§8对应实际验证 | 本Plan已完整列出要求，执行时以最终差异独立关闭 | 按Step执行不提前声称运行通过 |
 | MC-MODEL-001 | Applicable | PASS | §4复用/状态和§7精确边界，§8对应实际验证 | 本Plan已完整列出要求，执行时以最终差异独立关闭 | 按Step执行不提前声称运行通过 |
-| MC-CONVERT-001 | Not applicable | N/A | 无本地PO/业务跨层转换，唯一wire由网络Step维护 | 不新增Mapper/Converter | None |
+| MC-CONVERT-001 | Applicable | PASS | Step2新增单一MapStruct/BaseForwardConverter投影，实际生成源码和边界断言在Step收尾复核 | 无手工模型转换 | 按Step执行，未验证前不标完成 |
 | MC-LOG-001 | Applicable | PASS | §4复用/状态和§7精确边界，§8对应实际验证 | 本Plan已完整列出要求，执行时以最终差异独立关闭 | 按Step执行不提前声称运行通过 |
 | MC-BEAN-001 | Applicable | PASS | §4复用/状态和§7精确边界，§8对应实际验证 | 本Plan已完整列出要求，执行时以最终差异独立关闭 | 按Step执行不提前声称运行通过 |
 | MC-UTIL-001 | Applicable | PASS | §4复用/状态和§7精确边界，§8对应实际验证 | 本Plan已完整列出要求，执行时以最终差异独立关闭 | 按Step执行不提前声称运行通过 |
