@@ -6,11 +6,13 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpsConfigurator;
 import com.sun.net.httpserver.HttpsServer;
+import jakarta.validation.Validation;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import top.egon.cola.component.yuheng.admin.exposure.domain.enums.GatewayUrlExposureStateEnum;
 import top.egon.cola.component.yuheng.admin.exposure.service.GatewayKubernetesClient.AccessScope;
 import top.egon.cola.component.yuheng.admin.exposure.service.GatewayKubernetesClient.ControlFence;
@@ -20,6 +22,9 @@ import top.egon.cola.component.yuheng.admin.exposure.service.GatewayKubernetesCl
 import top.egon.cola.component.yuheng.admin.exposure.service.GatewayKubernetesClient.Kind;
 import top.egon.cola.component.yuheng.admin.exposure.service.GatewayKubernetesClient.RouteTarget;
 import top.egon.cola.component.yuheng.admin.exposure.service.GatewayKubernetesClient.ServiceKey;
+import top.egon.cola.component.common.core.validation.ValidationUtils;
+import top.egon.cola.component.yuheng.admin.tenantingress.service.TenantIngressRouteRenderer;
+import top.egon.cola.component.yuheng.admin.tenantingress.service.TenantIngressRouteRenderer.ReleaseBO;
 
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
@@ -84,6 +89,92 @@ class GatewayKubernetesClientTest {
             Files.writeString(api.token, "api-rotated\n");
             failure(() -> client.getRoute(TARGET), Kind.UNAVAILABLE);
             assertThat(api.requests).hasSize(2);
+        }
+    }
+
+    @Test void dedicatedTenantRoutesUseInertPostFencedPatchAndConditionalDeleteOverHttps() {
+        try (var validators = Validation.buildDefaultValidatorFactory()) {
+            String namespace = "stellar-tenant-entry-fixture";
+            var renderer = new TenantIngressRouteRenderer(JSON, new ValidationUtils(validators.getValidator()), namespace);
+            var scope = new AccessScope("fixture-cluster", namespace, Set.of(renderer.gateway()), renderer.allowedServices(), Set.of());
+            var r9 = new ReleaseBO("test", "test1", "29", 9, 4, "1".repeat(64), true, Set.of("portal"));
+            var r10 = new ReleaseBO("test", "test1", null, 10, 5, null, false, Set.of());
+            var artifact = renderer.render(r9).routes().get("portal");
+            api.current = null;
+            try (var dedicated = GatewayKubernetesClient.forTenantIngress(api.uri(), api.ca, api.token, JSON,
+                    Duration.ofSeconds(3), 64 * 1024, scope, "test")) {
+                assertThatThrownBy(() -> dedicated.getRoute(new RouteTarget(29, 810001, namespace)))
+                        .isInstanceOf(IllegalArgumentException.class);
+                try (var ordinary = client(Duration.ofSeconds(3), 64 * 1024)) {
+                    assertThatThrownBy(() -> ordinary.getTenantIngressRoute("test1", "portal"))
+                            .isInstanceOf(IllegalArgumentException.class);
+                }
+                var made = dedicated.createInertTenantIngressRoute(artifact);
+                assertThat(made.document().at("/spec/parentRefs").isEmpty()).isTrue();
+                assertThat(api.requests.getFirst().body().at("/spec/parentRefs").isEmpty()).isTrue();
+                var loaded = dedicated.getTenantIngressRoute("test1", "portal").orElseThrow();
+                var attached = dedicated.patchTenantIngressRoute(loaded, r9, artifact);
+                assertThat(attached.document().at("/spec/parentRefs/0/sectionName").asText()).isEqualTo("tenant-entry-https");
+                JsonNode cas = api.requests.getLast().body();
+                assertThat(cas.toString()).contains("/metadata/uid", "/metadata/resourceVersion", "tenant-entry-binding",
+                        "tenant-entry-environment", "tenant-entry-revision", "tenant-entry-fence", "tenant-entry-digest");
+                assertThatThrownBy(() -> dedicated.patchTenantIngressRoute(loaded, r9, artifact))
+                        .isInstanceOfSatisfying(Failure.class, failure -> assertThat(failure.kind()).isEqualTo(Kind.CONFLICT));
+                var older = new ReleaseBO("test", "test1", "29", 8, 3, "1".repeat(64), true, Set.of("portal"));
+                assertThatThrownBy(() -> dedicated.patchTenantIngressRoute(attached, older, renderer.render(older).routes().get("portal")))
+                        .isInstanceOfSatisfying(Failure.class, failure -> assertThat(failure.kind()).isEqualTo(Kind.CONFLICT));
+                var different = new ReleaseBO("test", "test1", "29", 10, 5, "1".repeat(64), true, Set.of("portal"));
+                assertThatThrownBy(() -> dedicated.patchTenantIngressRoute(attached, different, artifact))
+                        .isInstanceOf(IllegalArgumentException.class);
+                var detached = dedicated.patchTenantIngressRoute(attached, r10, null);
+                assertThat(detached.fence()).isEqualTo(5);
+                assertThat(detached.revision()).isEqualTo(10);
+                assertThat(detached.digest()).isEqualTo(r9.digest());
+                dedicated.deleteTenantIngressRoute(detached, r10);
+                var deletion = api.requests.getLast();
+                assertThat(deletion.method()).isEqualTo("DELETE");
+                assertThat(deletion.body().at("/preconditions/uid").asText()).isEqualTo(detached.uid());
+                assertThat(deletion.body().at("/preconditions/resourceVersion").asText()).isEqualTo(detached.resourceVersion());
+                assertThat(dedicated.getTenantIngressRoute("test1", "portal")).isEmpty();
+            }
+        }
+    }
+
+    @Test void dedicatedPodLookupCanOnlyUseAnAllowedLeaseBackendAndVerifiesTheRequestedUid() {
+        try (var validators = Validation.buildDefaultValidatorFactory()) {
+            String namespace = "stellar-tenant-entry-fixture";
+            var renderer = new TenantIngressRouteRenderer(JSON, new ValidationUtils(validators.getValidator()), namespace);
+            var scope = new AccessScope("fixture-cluster", namespace, Set.of(renderer.gateway()), renderer.allowedServices(), Set.of());
+            var target = new ServiceKey("stellar-platform-test", "tianshu-admin-tenant-entry");
+            api.script = request -> reply(200, resource("v1", "Pod", target.namespace(), "admin-a", "actual-uid", "36"));
+            try (var dedicated = GatewayKubernetesClient.forTenantIngress(api.uri(), api.ca, api.token, JSON,
+                    Duration.ofSeconds(3), 64 * 1024, scope, "test")) {
+                assertThat(dedicated.getTenantIngressPod(target, "admin-a", "actual-uid").path("kind").asText()).isEqualTo("Pod");
+                assertThat(api.requests.getFirst().path()).isEqualTo("/api/v1/namespaces/stellar-platform-test/pods/admin-a");
+                assertThatThrownBy(() -> dedicated.getTenantIngressPod(target, "admin-a", "previous-uid"))
+                        .isInstanceOfSatisfying(Failure.class, failure -> assertThat(failure.kind()).isEqualTo(Kind.CONFLICT));
+                assertThatThrownBy(() -> dedicated.getTenantIngressPod(new ServiceKey("stellar-web-test", "portal-web-path"),
+                        "admin-a", "actual-uid")).isInstanceOf(IllegalArgumentException.class);
+                assertThat(api.requests).hasSize(2);
+                api.script = request -> {
+                    var list = JSON.createObjectNode().put("apiVersion", "gateway.networking.k8s.io/v1").put("kind", "HTTPRouteList");
+                    list.putObject("metadata").put("resourceVersion", "route-rv")
+                            .put("continue", request.query().contains("continue=") ? "" : "more/routes");
+                    list.putArray("items");
+                    return reply(200, list);
+                };
+                assertThat(dedicated.listTenantIngressRoutes().resourceVersion()).isEqualTo("route-rv");
+                assertThat(api.requests.get(2).query()).isEqualTo("limit=32");
+                assertThat(api.requests.get(3).query()).contains("limit=32", "continue=");
+                TransactionSynchronizationManager.setActualTransactionActive(true);
+                try {
+                    assertThatThrownBy(dedicated::listTenantIngressRoutes).isInstanceOf(IllegalStateException.class)
+                            .hasMessage("TENANT_INGRESS_KUBERNETES_IN_TRANSACTION");
+                } finally {
+                    TransactionSynchronizationManager.setActualTransactionActive(false);
+                }
+                assertThat(api.requests).hasSize(4);
+            }
         }
     }
 
@@ -471,6 +562,15 @@ class GatewayKubernetesClientTest {
                     if (changedSpec) candidate.withObject("/metadata").put("generation", current.at("/metadata/generation").asLong() + 1);
                 }
                 current = candidate; return reply(200, current);
+            }
+            if ("DELETE".equals(request.method())) {
+                if (current == null) return reply(404, status(404, "NotFound", request));
+                if (!request.body().at("/preconditions/uid").equals(current.at("/metadata/uid"))
+                        || !request.body().at("/preconditions/resourceVersion").equals(current.at("/metadata/resourceVersion"))) {
+                    return reply(409, status(409, "Conflict", request));
+                }
+                current = null;
+                return reply(200, JSON.createObjectNode().put("apiVersion", "v1").put("kind", "Status").put("status", "Success"));
             }
             return reply(405, status(405, "MethodNotAllowed", request));
         }

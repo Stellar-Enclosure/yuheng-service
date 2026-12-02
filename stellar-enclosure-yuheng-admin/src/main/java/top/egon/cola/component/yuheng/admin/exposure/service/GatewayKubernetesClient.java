@@ -1,5 +1,6 @@
 package top.egon.cola.component.yuheng.admin.exposure.service;
 
+
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -44,6 +45,13 @@ import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import top.egon.cola.component.yuheng.admin.tenantingress.service.TenantIngressRouteRenderer;
+import top.egon.cola.component.yuheng.admin.tenantingress.service.TenantIngressRouteRenderer.ReleaseBO;
+import top.egon.cola.component.yuheng.admin.tenantingress.service.TenantIngressRouteRenderer.RouteArtifactBO;
+import top.egon.cola.platform.tianquan.shoubing.starter.ingress.TenantIngressFormats;
+
+import static top.egon.cola.component.yuheng.admin.tenantingress.service.TenantIngressRouteRenderer.*;
 
 /** Fixed publisher infrastructure transport. It never retries a mutation or emits API bodies/tokens in errors. */
 @Slf4j
@@ -57,6 +65,8 @@ public class GatewayKubernetesClient implements AutoCloseable {
     private static final int MAX_TOKEN_BYTES = 16_384;
     private static final int PAGE_SIZE = 500;
     private static final int MAX_PAGES = 20;
+    private static final int TENANT_ROUTE_PAGE_SIZE = 32;
+    private static final int TENANT_ROUTE_MAX_PAGES = 32;
     private static final int MAX_ITEMS = 10_000;
     private static final int MAX_WATCH_EVENTS = 1_000;
     private static final int MAX_WATCH_LINE_BYTES = 256 * 1024;
@@ -67,10 +77,16 @@ public class GatewayKubernetesClient implements AutoCloseable {
     private final Duration timeout;
     private final int maxResponseBytes;
     private final AccessScope authority;
+    private final String tenantIngressEnvironment;
     private final HttpClient client;
 
     public GatewayKubernetesClient(URI apiServer, Path caFile, Path tokenFile, ObjectMapper mapper,
                                    Duration timeout, int maxResponseBytes, AccessScope authority) {
+        this(apiServer, caFile, tokenFile, mapper, timeout, maxResponseBytes, authority, null);
+    }
+
+    private GatewayKubernetesClient(URI apiServer, Path caFile, Path tokenFile, ObjectMapper mapper,
+                                   Duration timeout, int maxResponseBytes, AccessScope authority, String tenantIngressEnvironment) {
         if (apiServer == null || !"https".equals(apiServer.getScheme()) || apiServer.getHost() == null
                 || apiServer.getRawUserInfo() != null || apiServer.getRawQuery() != null || apiServer.getRawFragment() != null
                 || apiServer.getPort() == 0 || apiServer.getPort() > 65535
@@ -87,6 +103,7 @@ public class GatewayKubernetesClient implements AutoCloseable {
         this.timeout = timeout;
         this.maxResponseBytes = maxResponseBytes;
         this.authority = Objects.requireNonNull(authority, "authority");
+        this.tenantIngressEnvironment = tenantIngressEnvironment;
         try {
             var certificates = CertificateFactory.getInstance("X.509");
             var store = KeyStore.getInstance(KeyStore.getDefaultType());
@@ -115,6 +132,191 @@ public class GatewayKubernetesClient implements AutoCloseable {
     }
 
     public AccessScope scope() { return authority; }
+
+    public static GatewayKubernetesClient forTenantIngress(URI apiServer, Path caFile, Path tokenFile, ObjectMapper mapper,
+            Duration timeout, int maxResponseBytes, AccessScope authority, String environment) {
+        if (authority == null || !TenantIngressRouteRenderer.validNamespace(authority.routeNamespace())
+                || environment == null || !environment.matches("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+                || !authority.gateways().equals(Set.of(new GatewayKey("stellar-web-test", "stellar-test-gw", "tenant-entry-https")))) {
+            throw outsideScope();
+        }
+        return new GatewayKubernetesClient(apiServer, caFile, tokenFile, mapper, timeout, maxResponseBytes, authority, environment);
+    }
+
+    public ListSnapshot listTenantIngressRoutes() {
+        tenantRole();
+        String namespace = authority.routeNamespace();
+        return list(routeCollection(namespace), GATEWAY_VERSION, "HTTPRoute", namespace, null,
+                TENANT_ROUTE_PAGE_SIZE, TENANT_ROUTE_MAX_PAGES);
+    }
+
+    public Optional<TenantRouteSnapshotBO> getTenantIngressRoute(String bindingCode, String suffix) {
+        String name = tenantName(bindingCode, suffix);
+        try {
+            var body = parse(exchange("GET", tenantRoutePath(name), null, null, deadline()).body());
+            return Optional.of(inspectTenantIngressRoute(bindingCode, suffix, (ObjectNode) body));
+        } catch (Failure failure) {
+            if (failure.kind() == Kind.NOT_FOUND) return Optional.empty();
+            throw failure;
+        } catch (ClassCastException invalid) {
+            throw new Failure(Kind.INVALID_RESPONSE);
+        }
+    }
+
+    public TenantRouteSnapshotBO inspectTenantIngressRoute(String bindingCode, String suffix, ObjectNode document) {
+        String name = tenantName(bindingCode, suffix);
+        verifyObject(document, GATEWAY_VERSION, "HTTPRoute", authority.routeNamespace(), name);
+        JsonNode metadata = document.path("metadata");
+        JsonNode labels = metadata.path("labels");
+        if (!MANAGER.equals(text(labels, MANAGED_BY_LABEL)) || !bindingCode.equals(text(labels, BINDING_LABEL))
+                || !tenantIngressEnvironment.equals(text(labels, ENVIRONMENT_LABEL))) throw new Failure(Kind.CONFLICT);
+
+        String identity = text(labels, IDENTITY_LABEL);
+        positiveDecimal(identity);
+        JsonNode annotations = metadata.path("annotations");
+        String digest = text(annotations, DIGEST_ANNOTATION);
+        JsonNode generation = metadata.path("generation");
+        if (digest == null || !digest.matches("[0-9a-f]{64}") || !generation.isIntegralNumber() || !generation.canConvertToLong()
+                || generation.longValue() <= 0 || !document.path("spec").isObject()) throw new Failure(Kind.INVALID_RESPONSE);
+        return new TenantRouteSnapshotBO(authority.routeNamespace(), bindingCode, suffix, text(metadata, "uid"),
+                text(metadata, "resourceVersion"), generation.longValue(), positiveDecimal(text(annotations, REVISION_ANNOTATION)),
+                positiveDecimal(text(annotations, FENCE_ANNOTATION)), digest, identity, document);
+    }
+
+    public TenantRouteSnapshotBO createInertTenantIngressRoute(RouteArtifactBO artifact) {
+        Objects.requireNonNull(artifact, "artifact");
+        ReleaseBO release = artifact.release();
+        ObjectNode body = tenantArtifact(artifact, release, artifact.suffix());
+        body.withObject("/spec").putArray("parentRefs");
+        var response = exchange("POST", routeCollection(authority.routeNamespace()), body, "application/json", deadline());
+        if (response.status() != 201) throw new Failure(Kind.INVALID_RESPONSE, response.status());
+        return returnedTenantRoute(response, release, artifact.suffix(), null, body.path("spec"), release.digest());
+    }
+
+    public TenantRouteSnapshotBO patchTenantIngressRoute(TenantRouteSnapshotBO observed, ReleaseBO release, RouteArtifactBO artifact) {
+        verifyCurrentTenantRoute(observed, release);
+        boolean keep = tenantKeepsSlot(release, observed.suffix());
+        if (keep != (artifact != null)) throw outsideScope();
+        String expectedDigest = keep ? release.digest() : observed.digest();
+        ObjectNode spec;
+        if (keep) {
+            if (observed.revision() == release.revision() && !observed.digest().equals(expectedDigest)) throw new Failure(Kind.CONFLICT);
+            spec = (ObjectNode) tenantArtifact(artifact, release, observed.suffix()).path("spec");
+        } else {
+            spec = (ObjectNode) observed.document().path("spec");
+            spec.putArray("parentRefs");
+        }
+        ObjectNode annotations = observed.document().withObject("/metadata/annotations");
+        annotations.put(REVISION_ANNOTATION, Long.toString(release.revision()))
+                .put(FENCE_ANNOTATION, Long.toString(release.fence())).put(DIGEST_ANNOTATION, expectedDigest);
+        ArrayNode patch = json.createArrayNode();
+        test(patch, "/metadata/uid", json.getNodeFactory().textNode(observed.uid()));
+        test(patch, "/metadata/resourceVersion", json.getNodeFactory().textNode(observed.resourceVersion()));
+        for (String key : List.of(MANAGED_BY_LABEL, BINDING_LABEL, ENVIRONMENT_LABEL, IDENTITY_LABEL)) {
+            test(patch, "/metadata/labels/" + pointer(key), observed.document().path("metadata").path("labels").path(key));
+        }
+        for (String key : List.of(REVISION_ANNOTATION, FENCE_ANNOTATION, DIGEST_ANNOTATION)) {
+            test(patch, "/metadata/annotations/" + pointer(key), observed.document().path("metadata").path("annotations").path(key));
+        }
+        patch.addObject().put("op", "replace").put("path", "/metadata/annotations").set("value", annotations);
+        patch.addObject().put("op", "replace").put("path", "/spec").set("value", spec);
+        var response = exchange("PATCH", tenantRoutePath(tenantName(release.bindingCode(), observed.suffix())), patch,
+                "application/json-patch+json", deadline());
+        return returnedTenantRoute(response, release, observed.suffix(), observed.uid(), spec, expectedDigest);
+    }
+
+    public void deleteTenantIngressRoute(TenantRouteSnapshotBO observed, ReleaseBO release) {
+        verifyCurrentTenantRoute(observed, release);
+        JsonNode parents = observed.document().at("/spec/parentRefs");
+        if (tenantKeepsSlot(release, observed.suffix()) || !(parents.isMissingNode() || parents.isArray() && parents.isEmpty())) {
+            throw outsideScope();
+        }
+        ObjectNode options = json.createObjectNode().put("apiVersion", "v1").put("kind", "DeleteOptions");
+        options.putObject("preconditions").put("uid", observed.uid()).put("resourceVersion", observed.resourceVersion());
+        var response = exchange("DELETE", tenantRoutePath(tenantName(release.bindingCode(), observed.suffix())), options,
+                "application/json", deadline());
+        JsonNode body = parse(response.body());
+        if ("v1".equals(text(body, "apiVersion")) && "Status".equals(text(body, "kind"))
+                && "Success".equals(text(body, "status"))) return;
+        if (body instanceof ObjectNode object && observed.uid().equals(inspectTenantIngressRoute(release.bindingCode(), observed.suffix(), object).uid())) return;
+        throw new Failure(Kind.INVALID_RESPONSE, response.status());
+    }
+
+    public JsonNode getTenantIngressPod(ServiceKey service, String podName, String podUid) {
+        tenantRole();
+        requireService(service);
+        if (!service.name().endsWith("-tenant-entry")) throw outsideScope();
+        dnsName(podName);
+        opaque(podUid, 128);
+        JsonNode pod = get("/api/v1/namespaces/" + service.namespace() + "/pods/" + podName,
+                "v1", "Pod", service.namespace(), podName);
+        if (!podUid.equals(text(pod.path("metadata"), "uid"))) throw new Failure(Kind.CONFLICT);
+        return pod;
+    }
+
+    private ObjectNode tenantArtifact(RouteArtifactBO artifact, ReleaseBO release, String suffix) {
+        String name = tenantName(release.bindingCode(), suffix);
+        if (artifact == null || !release.equals(artifact.release()) || !suffix.equals(artifact.suffix()) || !tenantKeepsSlot(release, suffix)
+                || !tenantIngressEnvironment.equals(release.environment())) throw outsideScope();
+        ObjectNode document = artifact.document();
+        if (!name.equals(document.at("/metadata/name").asText())
+                || !authority.routeNamespace().equals(document.at("/metadata/namespace").asText())) throw outsideScope();
+        validateParent(document.at("/spec/parentRefs/0"));
+        for (JsonNode rule : document.at("/spec/rules")) {
+            for (JsonNode backend : rule.path("backendRefs")) {
+                requireService(new ServiceKey(text(backend, "namespace"), text(backend, "name")));
+            }
+        }
+        return document;
+    }
+
+    private void verifyCurrentTenantRoute(TenantRouteSnapshotBO observed, ReleaseBO release) {
+        if (release == null || observed == null || !tenantRole().equals(release.environment()) || observed.revision() > release.revision()
+                || observed.fence() > release.fence() || !observed.bindingCode().equals(release.bindingCode())
+                || release.identityTenantId() != null && !release.identityTenantId().equals(observed.identityTenantId())
+                || !observed.equals(inspectTenantIngressRoute(observed.bindingCode(), observed.suffix(), observed.document()))) {
+            throw new Failure(Kind.CONFLICT);
+        }
+    }
+
+    private TenantRouteSnapshotBO returnedTenantRoute(Response response, ReleaseBO release, String suffix, String expectedUid,
+            JsonNode expectedSpec, String expectedDigest) {
+        JsonNode body = parse(response.body());
+        if (!(body instanceof ObjectNode object)) throw new Failure(Kind.INVALID_RESPONSE);
+        var snapshot = inspectTenantIngressRoute(release.bindingCode(), suffix, object);
+        if (snapshot.revision() != release.revision() || snapshot.fence() != release.fence() || !expectedDigest.equals(snapshot.digest())
+                || expectedUid != null && !expectedUid.equals(snapshot.uid())
+                || release.identityTenantId() != null && !release.identityTenantId().equals(snapshot.identityTenantId())
+                || !canonicalSpec(expectedSpec).equals(canonicalSpec(snapshot.document().path("spec")))) {
+            throw new Failure(Kind.INVALID_RESPONSE);
+        }
+        return snapshot;
+    }
+
+    private String tenantRole() {
+        if (tenantIngressEnvironment == null) throw outsideScope();
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("TENANT_INGRESS_KUBERNETES_IN_TRANSACTION");
+        }
+        return tenantIngressEnvironment;
+    }
+
+    private String tenantName(String binding, String suffix) {
+        tenantRole();
+        if (binding == null || !TenantIngressFormats.appHost(binding + HOST_SUFFIX) || !ROUTE_SUFFIXES.contains(suffix)) throw outsideScope();
+        return binding + "-" + suffix;
+    }
+
+    private String tenantRoutePath(String name) { return routeCollection(authority.routeNamespace()) + "/" + name; }
+
+    private static boolean tenantKeepsSlot(ReleaseBO release, String suffix) {
+        return release.enabled() && switch (suffix) {
+            case "entry", "portal", "auth" -> true;
+            case "jianshen" -> release.applications().contains("tianquan-jianshen");
+            case "yuheng", "tianshu" -> release.applications().contains(suffix);
+            default -> false;
+        };
+    }
 
     public Optional<RouteSnapshot> getRoute(RouteTarget target) {
         requireRoute(target);
@@ -266,15 +468,20 @@ public class GatewayKubernetesClient implements AutoCloseable {
     }
 
     private ListSnapshot list(String path, String version, String kind, String namespace, String serviceName) {
+        return list(path, version, kind, namespace, serviceName, PAGE_SIZE, MAX_PAGES);
+    }
+
+    private ListSnapshot list(String path, String version, String kind, String namespace, String serviceName,
+            int pageSize, int maxPages) {
         long end = deadline(); String next = null; String resourceVersion = null;
         Set<String> seen = new LinkedHashSet<>(); List<JsonNode> items = new ArrayList<>();
-        for (int page = 0; page < MAX_PAGES; page++) {
-            String request = path + "?limit=" + PAGE_SIZE;
+        for (int page = 0; page < maxPages; page++) {
+            String request = path + "?limit=" + pageSize;
             if (serviceName != null) request += "&labelSelector=" + query("kubernetes.io/service-name=" + serviceName);
             if (next != null) request += "&continue=" + query(next);
             JsonNode body = parse(exchange("GET", request, null, null, end).body());
             if (!version.equals(text(body, "apiVersion")) || !(kind + "List").equals(text(body, "kind"))
-                    || !body.path("items").isArray() || body.path("items").size() > PAGE_SIZE) throw new Failure(Kind.INVALID_RESPONSE);
+                    || !body.path("items").isArray() || body.path("items").size() > pageSize) throw new Failure(Kind.INVALID_RESPONSE);
             String current = text(body.path("metadata"), "resourceVersion"); opaque(current, 256);
             if (resourceVersion != null && !resourceVersion.equals(current)) throw new Failure(Kind.INVALID_RESPONSE);
             resourceVersion = current;
@@ -452,7 +659,8 @@ public class GatewayKubernetesClient implements AutoCloseable {
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 throw statusFailure(parse(response.body()), method, response.statusCode(), path, response.headers().firstValue("Retry-After").orElse(null));
             }
-            if (response.statusCode() != 200 && !("POST".equals(method) && response.statusCode() == 201)) throw new Failure(Kind.INVALID_RESPONSE, response.statusCode());
+            if (response.statusCode() != 200 && !("POST".equals(method) && response.statusCode() == 201)
+                    && !("DELETE".equals(method) && response.statusCode() == 202)) throw new Failure(Kind.INVALID_RESPONSE, response.statusCode());
             return new Response(response.statusCode(), response.body());
         } catch (Failure failure) {
             throw failure;
@@ -513,6 +721,7 @@ public class GatewayKubernetesClient implements AutoCloseable {
     }
 
     private void requireRoute(RouteTarget target) {
+        if (tenantIngressEnvironment != null) throw outsideScope();
         if (target == null || !authority.routeNamespace().equals(target.namespace())) throw outsideScope();
     }
     private void requireService(ServiceKey key) {
@@ -574,6 +783,11 @@ public class GatewayKubernetesClient implements AutoCloseable {
     public record ListSnapshot(String resourceVersion, List<JsonNode> items) {
         public ListSnapshot { items = items.stream().<JsonNode>map(JsonNode::deepCopy).toList(); }
         @Override public List<JsonNode> items() { return items.stream().<JsonNode>map(JsonNode::deepCopy).toList(); }
+    }
+    public record TenantRouteSnapshotBO(String namespace, String bindingCode, String suffix, String uid, String resourceVersion,
+            long metadataGeneration, long revision, long fence, String digest, String identityTenantId, ObjectNode document) {
+        public TenantRouteSnapshotBO { document = document.deepCopy(); }
+        @Override public ObjectNode document() { return document.deepCopy(); }
     }
     public record RouteEvent(String type, String resourceVersion, JsonNode object) {
         public RouteEvent { object = object.deepCopy(); }

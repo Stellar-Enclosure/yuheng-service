@@ -15,7 +15,7 @@
 | Implements Spec | [租户入口契约](../../../../platform-deploy/docs/egon/spec/2026-12-02-tenant-ingress-phase0/contract.md) |
 | Spec Status | Approved — Phase 1–3 交付已批准；当前仅授权 Phase 4A 源码、本机依赖与隔离验证，Phase 4B 未授权 |
 | Spec Revision | tenant-ingress-phase0-v1，phase2-compat-v1，Phase 3 §5.1 及用户最新的 Phase 4A 批准 |
-| Effective Specs | [契约](../../../../platform-deploy/docs/egon/spec/2026-12-02-tenant-ingress-phase0/contract.md)，[固定模板](../../../../platform-deploy/docs/egon/spec/2026-12-02-tenant-ingress-phase0/httproute.template.yaml)，[4B 前置](../../../../platform-deploy/evidence/pve-test/2026-12-02-tenant-ingress-phase3/phase4-prerequisites.md) |
+| Effective Specs | [契约](../../../../platform-deploy/docs/egon/spec/2026-12-02-tenant-ingress-phase0/contract.md)，[Phase 4A 实施附录](../../../../platform-deploy/docs/egon/spec/2026-12-02-tenant-ingress-phase4a/contract.md)，[固定模板](../../../../platform-deploy/docs/egon/spec/2026-12-02-tenant-ingress-phase0/httproute.template.yaml)，[4B 前置](../../../../platform-deploy/evidence/pve-test/2026-12-02-tenant-ingress-phase3/phase4-prerequisites.md) |
 | Depends On Plans | None |
 | Supersedes | None |
 | Superseded By | None |
@@ -103,10 +103,11 @@ Reason: 改动未引入业务时间、时间持久化或新时间传输。沿用
 | Operation | Path | Step | Responsibility |
 | --- | --- | --- | --- |
 | CREATE | `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressRouteRendererTest.java` | 1 | 固定路线/过滤测试和 CRD fixture |
-| CREATE | `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressRouteRenderer.java` | 1 | 固定输入和不可变路由产物 |
+| CREATE then MODIFY | `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressRouteRenderer.java` | 1 / 1纠正 | 固定输入和不可变路由能力 |
 | CREATE | `stellar-enclosure-yuheng-admin/src/main/resources/tenant-ingress/httproute.template.yaml` | 1 | 按字节复制的批准源 |
+| CREATE | `stellar-enclosure-yuheng-admin/src/main/resources/tenant-ingress/httproute.template.sha256` | 1纠正 | 仓库版本化的批准模板校验值 |
 | CREATE | `scripts/verify-tenant-ingress-route-fixtures.py` | 1 | Java 输出的离线 CRD 验证 |
-| CREATE | `docs/egon/plan/2026-12-02-11-25-tenant-ingress-kubernetes.md` | 1 | 执行界面和路径确证 |
+| CREATE then MODIFY | `docs/egon/plan/2026-12-02-11-25-tenant-ingress-kubernetes.md` | 1 / 2 | 执行界面和路径确证；最后同步实施附录引用及实测证据 |
 | MODIFY | `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/exposure/service/GatewayKubernetesClientTest.java` | 2 | 真 TLS 伪 API、窄作用域和 DELETE 前置条件 |
 | CREATE | `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressKubernetesServiceTest.java` | 2 | 逐路由重放、交错和真实收敛条件 |
 | CREATE | `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressEndpointServiceTest.java` | 2 | 就绪、新末就绪、容器重启、地址覆盖 |
@@ -326,7 +327,7 @@ Reason: 改动未引入业务时间、时间持久化或新时间传输。沿用
 - Repository evidence: `GatewayUrlExposureObservationService.readyPods` 已用 Service UID、EndpointSlice、port 和 targetRef 验证普通流量。
 - Dependencies and consumers: Root ACK 协调两次 inventory，使用返回 ready/unready inventory 进行进一步认证探测。
 - Why now: 依赖 Step 1 backend，Step 2 窄 Pod 读取；无需修改已有 readiness。
-- Contract/signature changes: `EndpointInventoryBO` 含稳定 digest、所有固定服务有合格 ready 副本的结论、per-service receivers 及每 Service 的 UID/RV 与不可变 selector 证据。`EndpointInstanceBO` 含 namespace/podName/podUid/containerId/restartCount/address/ready，未有启动容器可以空 ID 表示暂不能进行进程预加载。
+- Contract/signature changes: `EndpointInventoryBO` 含稳定 digest、所有固定服务有合格 ready 副本的结论、per-service receivers、每 Service 的 UID/RV、不可变 selector 和实际成员摘要。批次 `inventory(Collection<RenderedReleaseBO>)` 每个唯一固定后端只读一次，单条 `inventory(RenderedReleaseBO)` 保留。`EndpointInstanceBO` 含 namespace/podName/podUid/containerId/restartCount/address/ready，未有启动容器可以空 ID 表示暂不能进行进程预加载。
 - Input/output and state mapping: 固定 Service→精确端口和选择器→该 Service UID 的 EndpointSlices→匹配的 Pod 和 Pod IP→固定 `application` 的 running container 当前 ID/restartCount。静态只读 readiness；使用真实 Target CIDR 内的 Pod 地址由部署进一步控制。
 - Error and edge behavior: `publishNotReadyAddresses`、owner 不匹配、Pod UID/selector/address 变动、不可信 slice、集群上未观察到必要 ready 时 fail closed；保留非 terminating unready 容器进入预热观察；地址必须为已核对的 IP literal。
 - Standards impact: MC-REUSE-001, MC-MODEL-001, MC-VALID-001, MC-JSON-001, MC-LOG-001 — 最小 Pod 数据逐项验证与排序摘要。
@@ -335,13 +336,29 @@ Reason: 改动未引入业务时间、时间持久化或新时间传输。沿用
 - Verification contribution: T04。
 - After this file: 适配器套件可用于 Root 的 SERVICE/ACK 和业务流程集成。
 
+#### File 7 — `MODIFY docs/egon/plan/2026-12-02-11-25-tenant-ingress-kubernetes.md`
+
+- Purpose: 列出父任务同步的实施附录，附最后的执行前后证据和边界。
+- Symbols: 本计划 `Effective Specs` 和实际实施记录。
+- Repository evidence: Step 1 中创建的严格 v6 计划已获父审，根已补齐用于编排集成的实施附录。
+- Dependencies and consumers: Step 2 RED/GREEN、父任务执行审查和接手使用以上接口的总发布器。
+- Why now: 归档该步骤的真实工程证据，同时同步父任务补齐的 phase4a 规则链接。
+- Contract/signature changes: 无运行接口，仅同步 Plan 说明。
+- Input/output and state mapping: 父任务审批、执行范围及隔离验证转为执行证据。
+- Error and edge behavior: 文档结构、录入和引用有误则修正后重新验证。
+- Standards impact: MC-SCOPE-001, MC-TEST-001 — 完整记录最终核对。
+- Literal rule enforcement: Rule 11 — 保持步骤作用域可核验。
+- Required change: 补充实际测试结果、执行证据和当前 Phase 4A 实施附录引用，无新增需求。
+- Verification contribution: T05。
+- After this file: 本计划已记录每个步骤的有效作用域和执行结果。
+
 - Validation working directory: 已覆盖精确 Step 2 文件的隔离 `yuheng-service` 归档根。
-- Verification command: `./mvnw -o -pl stellar-enclosure-yuheng-admin -am -Dtest=TenantIngressRouteRendererTest,TenantIngressKubernetesServiceTest,TenantIngressEndpointServiceTest,GatewayKubernetesClientTest,GatewayUrlExposureObservationServiceTest,GatewayUrlExposureReconcilerTest,GatewayUrlExposurePublisherConfigurationTest,GatewayProfileParityTest,GatewayAdminPackageArchitectureTest -Dsurefire.failIfNoSpecifiedTests=false test`。
+- Verification command: `./mvnw -o -Dmaven.repo.local=/private/tmp/stellar-tenant-phase4a/maven-phase4a -pl stellar-enclosure-yuheng-admin -am -Dtest=TenantIngressRouteRendererTest,TenantIngressKubernetesServiceTest,TenantIngressEndpointServiceTest,GatewayKubernetesClientTest,GatewayUrlExposureObservationServiceTest,GatewayUrlExposureReconcilerTest,GatewayUrlExposurePublisherConfigurationTest,GatewayProfileParityTest,GatewayAdminPackageArchitectureTest -Dsurefire.failIfNoSpecifiedTests=false test`。
 - Expected result: 全部目标 Surefire 选择器运行完成，无失败、错误或跳过。真实 fixture HTTPS 仅 loopback。
 - Failure returns to: 窄作用域、CAS、假 API 的实际协议或 owning Step，切勿使普通路径改义。
 - Completion criteria: T03、T04、T05 通过，三个输入输出端口可由 Root 装配并保持旧 Gateway 基线。
 - Rollback: 单独回退 Step 2 提交恢复旧 transport 能力，Phase 4B 环境仍保持不执行。
-- Commit paths: `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/exposure/service/GatewayKubernetesClientTest.java`, `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressKubernetesServiceTest.java`, `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressEndpointServiceTest.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/exposure/service/GatewayKubernetesClient.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressKubernetesService.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressEndpointService.java`。
+- Commit paths: `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/exposure/service/GatewayKubernetesClientTest.java`, `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressKubernetesServiceTest.java`, `stellar-enclosure-yuheng-admin/src/test/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressEndpointServiceTest.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/exposure/service/GatewayKubernetesClient.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressKubernetesService.java`, `stellar-enclosure-yuheng-admin/src/main/java/top/egon/cola/component/yuheng/admin/tenantingress/service/TenantIngressEndpointService.java`, `docs/egon/plan/2026-12-02-11-25-tenant-ingress-kubernetes.md`。
 - Commit: `feat(tenant-ingress): fence route writes and observe current endpoints`。
 
 ## 8. Test, Validation, and Quality Gates
@@ -405,3 +422,18 @@ PASS — Ready for user review
 父任务已审阅并批准按本计划执行。原始提交 `d1df615` 的六组隔离回归共 67 项，全部通过且无跳过。Renderer 按 test-first 在同一干净归档重放。可编译签名下 3 项行为断言全部按期望失败，分别验证未渲染全量、未渲染子集和未拒绝无效 release。实现后同一选择器 3 项通过且无跳过。官方固定 CRD 校验检查 JVM 实际输出的 36 条对象、8 个有效应用组合，停用输出零条。资源 SHA 与约定源相等。独立工作树未创建 `scripts/work/` 文件，JVM 产物经提升到永久 `scripts/verify-tenant-ingress-route-fixtures.py` 的校验读取；该校验是此子系统的固定验收入口。
 
 `MC-ARCH/REUSE/DEP` 用原 Admin 模块、现有 classpath SnakeYAML/Jackson 和无 POM diff 复核。`MC-VALID/MODEL/JSON` 以实际分组验证、模板深复制、超过 JS 安全整数的 String 线载体和符号测试复核。`MC-LOG/UTIL/PATTERN` 以安全失败码、JDK SHA/Boot 类路径和固定编译策略复核。`MC-SCOPE/TEST` 由精确 Step 1 文件、strict v6 和两次运行闭合。没有新业务日期、数据库、Maven 依赖或 profile；规则 1、2、3、4、5、6、7、9、10、11 分别按语义类型、带分组的 owning input、不可变制品、Lombok 注入、工具依赖、固定 JSON、无 profile 改动、固定策略、无时间变化、三层模块对照通过。
+
+
+## Step 1 correction and metadata evidence
+
+父任务在总审中发现 `GatewayProfileParityTest.theManagedSchemaExpectationHasOneSourceOfTruth` 会扫描 Admin 全部 Java 源并禁止内嵌 64 位 SHA 字面量。按父审批准的路径限定在 Renderer 与同类路径的 `httproute.template.sha256`，将批准摘要作为独立版本化资源读取并严格检查。运行仍要求冻结文件和版本化摘要相等；已再次在隔离树与 platform-deploy 的批准来源逐字节复核。既有测试逻辑保留。另将固定产物能力模型改为 `RouteArtifactBO` sealed 接口和私有 `FixedRouteArtifactBO` record，深复制不变且外部不能自行实例化。旧 Rule 3 普通 POJO 校验由真实不可变值建模闭合。`86a45c6` 只含上述两个文件，隔离渲染和 profile 10 项全部通过、无跳过。
+
+阶段授权元数据由根重新发布时，最初的 Plan strict 重检报了 Spec Status mismatch，已通过纯文档 `94869c5` 同步并重跑成功。保留原 `1d2bc6a` 和历史有效证据。
+
+## Step 2 executed evidence
+
+用可编译窄签名在隔离树运行 9 项，预期缺少 receiver 身份、收敛、未知写读回和 Route write 保护的 8 项失败；无运行错误或跳过。禁止外来对象写入在空实现本来成立，未把该项算作 RED。通过轮对冲突、丢响应、EndpointSlice readiness 歧义、实际 Pod 重启和前后集合改动复核。最后使用 Phase 4A 私有 Maven 的守柄 Starter 及当前候选源码运行完整定向组合，82 项通过，0 失败，0 错误，0 跳过。
+
+真实 loopback TLS 检查 POST 的 `parentRefs` 为空，PATCH 带 UID/RV 和受控标签及旧注解的 test，低 R/错工件拒绝，DELETE 只走精确 `DeleteOptions.preconditions`。同路径验证旧 RV 被拒、泄漏前的重读、Pod 按实际 UID 校验、每页 32 的完整分页及 Spring 事务内的调用拒绝。应用测试决定性重排已创建对象、权威切换与续租 drain 许可，验证迟到 CREATE 只能留下无父对象并被清除。只在六个槽位满足指定的当前 controller conditions 和完整模板时报告收敛。Endpoint 目录在 readiness 缺失或 Slice 与当前 Pod 冲突时封闭。新副本未就绪且应用进程已运行时可纳入预加载，最后的 ACK 闸口只使用真实 Ready。跨租户批次共享后端通过 union 只读取一次，旧 Deployment、Pod 和服务 readiness 行为不改。
+
+`MC-ARCH/REUSE/DEP` 复核当前 Admin 内的两个策略边界、现有有界 TLS、实际 Boot 依赖及无 POM/运行 profile/SQL 变更。`MC-VALID/MODEL/JSON` 复核已验证 release、sealed artifact、不可变快照、标准 JSON Patch/DeleteOptions、静态及动态端点合约。`MC-BEAN/LOG/UTIL` 复核专用命名 qualifier、Lombok 显式构造注入、只含稳定原因的日志及 JDK IP literal。`MC-PATTERN/SCOPE/TEST` 由同 transport 的两套受限能力、没有远程事务内调用、路径级提交与最终验证闭合。规则 1、2、3、4、5、6、7、9、10、11 分别以最终类型、owning 校验、深复制模型、构造注入、库、wire、配置、守护策略、原 Monotonic Deadline 与 Admin 分层核对。`MC-CONVERT-001` 无常规 PO/领域转换，`MC-TIME-001` 无业务时间变化，`MC-CONFIG-001` 无本步骤配置变更。实际 Gateway/Cilium/Admission 属 4B，当前为源码/CRD/本机 HTTPS 证据。
