@@ -18,7 +18,7 @@
 
     <properties>
         <mapstruct.version>1.6.3</mapstruct.version>
-        <stellar-enclosure.outbox.version>0.0.2-SNAPSHOT</stellar-enclosure.outbox.version>
+        <stellar-enclosure.outbox.version>0.0.2-20261127.005907-1</stellar-enclosure.outbox.version>
         <maven.deploy.skip>true</maven.deploy.skip>
         <gpg.skip>true</gpg.skip>
     </properties>

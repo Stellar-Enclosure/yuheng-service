@@ -1,10 +1,10 @@
 include:
   - project: stellar-enclosure/ci-templates
-    ref: "33d62d38dcee2481cce8ae2c9047d7fcb65a7d98"
+    ref: "1dad52d9bd3a36247bbaff70171e4bbbf062f1f6"
     file: /templates/java-service.yml
 
 variables:
-  STELLAR_CI_TEMPLATE_REF: "33d62d38dcee2481cce8ae2c9047d7fcb65a7d98"
+  STELLAR_CI_TEMPLATE_REF: "1dad52d9bd3a36247bbaff70171e4bbbf062f1f6"
   STELLAR_MAVEN_SKIP_TESTS: "true"
   MAVEN_ARGS: "-Ppermission-producer -Dpermission.commit=$CI_COMMIT_SHA -Dpermission.buildId=gitlab-$CI_PIPELINE_ID"
 
@@ -42,6 +42,8 @@ build-image-yuheng-admin:
 verify-build-model-access-service:
   extends: verify-build
   rules:
+    - if: \'$STELLAR_BACKEND_SEAL == "true"\'
+      when: never
     - if: '$CI_COMMIT_REF_PROTECTED == "true" && ($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "dev")'
   variables:
     STELLAR_IMAGE: model-access-service
@@ -53,6 +55,8 @@ verify-build-model-access-service:
 build-image-model-access-service:
   extends: build-image
   rules:
+    - if: \'$STELLAR_BACKEND_SEAL == "true"\'
+      when: never
     - if: '$CI_COMMIT_REF_PROTECTED == "true" && ($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "dev")'
   needs: [stellar-ci-files, verify-build-model-access-service]
   variables:
@@ -65,6 +69,8 @@ build-image-model-access-service:
 verify-build-mcp-access-service:
   extends: verify-build
   rules:
+    - if: \'$STELLAR_BACKEND_SEAL == "true"\'
+      when: never
     - if: '$CI_COMMIT_REF_PROTECTED == "true" && ($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "dev")'
   variables:
     STELLAR_IMAGE: mcp-access-service
@@ -76,6 +82,8 @@ verify-build-mcp-access-service:
 build-image-mcp-access-service:
   extends: build-image
   rules:
+    - if: \'$STELLAR_BACKEND_SEAL == "true"\'
+      when: never
     - if: '$CI_COMMIT_REF_PROTECTED == "true" && ($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "dev")'
   needs: [stellar-ci-files, verify-build-mcp-access-service]
   variables:

@@ -64,7 +64,7 @@
             <dependency>
                 <groupId>top.egon</groupId>
                 <artifactId>stellar-enclosure-yuheng-starter-openapi-webmvc</artifactId>
-                <version>${project.version}</version>
+                <version>0.0.2</version>
             </dependency>
             <dependency>
                 <groupId>top.egon</groupId>
@@ -100,6 +100,26 @@
                 <groupId>top.egon</groupId>
                 <artifactId>stellar-enclosure-yuheng-test-rpc-consumer</artifactId>
                 <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>top.egon</groupId>
+                <artifactId>stellar-enclosure-tianquan-shoubing-starter</artifactId>
+                <version>0.0.2</version>
+            </dependency>
+            <dependency>
+                <groupId>top.egon</groupId>
+                <artifactId>stellar-enclosure-tianquan-jianshen-starter</artifactId>
+                <version>0.0.3</version>
+            </dependency>
+            <dependency>
+                <groupId>top.egon</groupId>
+                <artifactId>stellar-enclosure-tianshu-starter</artifactId>
+                <version>0.0.2</version>
+            </dependency>
+            <dependency>
+                <groupId>top.egon</groupId>
+                <artifactId>stellar-enclosure-component-rpc-tianshu-adapter</artifactId>
+                <version>0.0.2</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
