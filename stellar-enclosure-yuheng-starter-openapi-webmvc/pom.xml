@@ -17,6 +17,26 @@
     <name>stellar-enclosure-yuheng-starter-openapi-webmvc</name>
     <description>Spring MVC OpenAPI API adapter for Stellar Enclosure Yuheng.</description>
 
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>top.egon</groupId>
+                <artifactId>stellar-enclosure-yuheng-contract</artifactId>
+                <version>${project.parent.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>top.egon</groupId>
+                <artifactId>stellar-enclosure-yuheng-starter</artifactId>
+                <version>${project.parent.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>top.egon</groupId>
+                <artifactId>stellar-enclosure-yuheng-starter-openapi</artifactId>
+                <version>${project.parent.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
         <dependency>
             <groupId>org.projectlombok</groupId>
@@ -27,7 +47,6 @@
         <dependency>
             <groupId>top.egon</groupId>
             <artifactId>stellar-enclosure-yuheng-starter-openapi</artifactId>
-            <version>0.0.1</version>
         </dependency>
         <dependency>
             <groupId>top.egon</groupId>
