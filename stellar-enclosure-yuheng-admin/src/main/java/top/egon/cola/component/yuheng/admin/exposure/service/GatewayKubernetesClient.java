@@ -486,12 +486,16 @@ public class GatewayKubernetesClient implements AutoCloseable {
             if (resourceVersion != null && !resourceVersion.equals(current)) throw new Failure(Kind.INVALID_RESPONSE);
             resourceVersion = current;
             for (JsonNode item : body.path("items")) {
-                verifyObject(item, version, kind, namespace, null);
-                if (serviceName != null && !serviceName.equals(text(item.path("metadata").path("labels"), "kubernetes.io/service-name"))) {
+                if (!(item instanceof ObjectNode)) throw new Failure(Kind.INVALID_RESPONSE);
+                ObjectNode normalized = item.deepCopy();
+                if (!normalized.has("apiVersion")) normalized.put("apiVersion", version);
+                if (!normalized.has("kind")) normalized.put("kind", kind);
+                verifyObject(normalized, version, kind, namespace, null);
+                if (serviceName != null && !serviceName.equals(text(normalized.path("metadata").path("labels"), "kubernetes.io/service-name"))) {
                     throw new Failure(Kind.INVALID_RESPONSE);
                 }
-                if (!seen.add(text(item.path("metadata"), "uid")) || items.size() >= MAX_ITEMS) throw new Failure(Kind.INVALID_RESPONSE);
-                items.add(item.deepCopy());
+                if (!seen.add(text(normalized.path("metadata"), "uid")) || items.size() >= MAX_ITEMS) throw new Failure(Kind.INVALID_RESPONSE);
+                items.add(normalized);
             }
             JsonNode continuation = body.path("metadata").get("continue");
             if (continuation != null && !continuation.isTextual()) throw new Failure(Kind.INVALID_RESPONSE);
