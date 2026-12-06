@@ -42,7 +42,7 @@ build-image-yuheng-admin:
 verify-build-model-access-service:
   extends: verify-build
   rules:
-    - if: \'$STELLAR_BACKEND_SEAL == "true"\'
+    - if: '$STELLAR_BACKEND_SEAL == "true"'
       when: never
     - if: '$CI_COMMIT_REF_PROTECTED == "true" && ($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "dev")'
   variables:
@@ -55,7 +55,7 @@ verify-build-model-access-service:
 build-image-model-access-service:
   extends: build-image
   rules:
-    - if: \'$STELLAR_BACKEND_SEAL == "true"\'
+    - if: '$STELLAR_BACKEND_SEAL == "true"'
       when: never
     - if: '$CI_COMMIT_REF_PROTECTED == "true" && ($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "dev")'
   needs: [stellar-ci-files, verify-build-model-access-service]
@@ -69,7 +69,7 @@ build-image-model-access-service:
 verify-build-mcp-access-service:
   extends: verify-build
   rules:
-    - if: \'$STELLAR_BACKEND_SEAL == "true"\'
+    - if: '$STELLAR_BACKEND_SEAL == "true"'
       when: never
     - if: '$CI_COMMIT_REF_PROTECTED == "true" && ($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "dev")'
   variables:
@@ -82,7 +82,7 @@ verify-build-mcp-access-service:
 build-image-mcp-access-service:
   extends: build-image
   rules:
-    - if: \'$STELLAR_BACKEND_SEAL == "true"\'
+    - if: '$STELLAR_BACKEND_SEAL == "true"'
       when: never
     - if: '$CI_COMMIT_REF_PROTECTED == "true" && ($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "dev")'
   needs: [stellar-ci-files, verify-build-mcp-access-service]
