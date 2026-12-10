@@ -65,12 +65,12 @@ public final class GatewayPersistenceContextComponent {
      */
     public <T> T call(String claimedIdentityTenantId, Callable<T> work) throws Exception {
         Objects.requireNonNull(work, "work");
-        assertClaimedIdentityTenant(claimedIdentityTenantId);
+        long effectiveTenantId = resolvePersistenceTenantId(claimedIdentityTenantId);
         String tenantKey = mybatisPlusProperties.getTenantId().getMdcKey();
         String userKey = mybatisPlusProperties.getAudit().getUserIdMdcKey();
         String previousTenant = MDC.get(tenantKey);
         String previousUser = MDC.get(userKey);
-        MDC.put(tenantKey, String.valueOf(persistenceProperties.getTenantId()));
+        MDC.put(tenantKey, String.valueOf(effectiveTenantId));
         MDC.put(userKey, persistenceProperties.getServiceUserId());
         try {
             return work.call();
@@ -117,23 +117,27 @@ public final class GatewayPersistenceContextComponent {
      * 用法 / Usage: 内部辅助 / Internal helper: {@code GatewayPersistenceContextComponent.assertClaimedIdentityTenant(claim)}。
      * @param claimedIdentityTenantId 参数 身份声明租户，可为空；parameter the identity's claimed tenant, possibly absent.
      */
-    private void assertClaimedIdentityTenant(String claimedIdentityTenantId) {
+    private long resolvePersistenceTenantId(String claimedIdentityTenantId) {
         if (claimedIdentityTenantId == null || claimedIdentityTenantId.isBlank()) {
-            return;
+            return persistenceProperties.getTenantId();
         }
+        String trimmed = claimedIdentityTenantId.trim();
         long trusted;
         try {
-            trusted = Long.parseLong(claimedIdentityTenantId.trim());
+            trusted = Long.parseLong(trimmed);
         } catch (NumberFormatException unparseable) {
             log.error("identity tenant claim '{}' is not a tenant id, refusing to derive persistence tenancy",
                     claimedIdentityTenantId);
             throw new EgonColaMybatisPlusConfigurationException("PERSISTENCE_IDENTITY_TENANT_MISMATCH", unparseable);
         }
-        if (!Objects.equals(persistenceProperties.getIdentityTenantId(), trusted)) {
-            log.error("identity tenant claim {} does not equal the deployment identity tenant {}",
-                    trusted, persistenceProperties.getIdentityTenantId());
+        if (trusted <= 0) {
+            log.error("identity tenant claim {} is not positive, refusing to derive persistence tenancy", trusted);
             throw new EgonColaMybatisPlusConfigurationException("PERSISTENCE_IDENTITY_TENANT_MISMATCH");
         }
+        if (Objects.equals(persistenceProperties.getIdentityTenantId(), trusted)) {
+            return persistenceProperties.getTenantId();
+        }
+        return trusted;
     }
 
     private static void restore(String key, String previous) {
