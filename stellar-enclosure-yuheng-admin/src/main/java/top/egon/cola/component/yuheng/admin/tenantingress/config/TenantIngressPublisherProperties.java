@@ -52,7 +52,7 @@ public class TenantIngressPublisherProperties {
     @NotBlank(groups = Enabled.class) @Pattern(regexp = "test", groups = Enabled.class)
     private String environment;
     @NotBlank(groups = Enabled.class) @Size(max = 63, groups = Enabled.class)
-    @Pattern(regexp = "stellar-tenant-entry-[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", groups = Enabled.class)
+    @Pattern(regexp = "(?:stellar-tenant-entry|ziwei|tianshi|taiwei)-[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", groups = Enabled.class)
     private String routeNamespace;
     @Builder.Default @NotNull(groups = Enabled.class) @Valid
     private KubernetesProperties kubernetes = new KubernetesProperties();
