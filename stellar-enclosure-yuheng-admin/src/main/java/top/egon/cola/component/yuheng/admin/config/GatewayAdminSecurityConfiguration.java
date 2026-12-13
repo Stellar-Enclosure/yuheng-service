@@ -31,6 +31,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.ContentCachingResponseWrapper;
 import top.egon.cola.component.yuheng.admin.auth.tianquan.YuhengTianquanActorResolver;
 import top.egon.cola.component.yuheng.admin.auth.tianquan.YuhengTianquanSessionBridgeFilter;
+import top.egon.cola.platform.tianquan.auth.starter.TianquanJwtVerifier;
 import top.egon.cola.component.yuheng.admin.shared.domain.RequestAuditContext;
 import top.egon.cola.component.yuheng.admin.shared.domain.vo.GatewayAdminErrorVO;
 import top.egon.cola.platform.tianquan.jianshen.starter.permission.PermissionPolicyRegistry;
@@ -113,7 +114,8 @@ public class GatewayAdminSecurityConfiguration {
             @Qualifier("idpSecurityObservationFilter") ObjectProvider<IdpSecurityObservationFilter> observations,
             ObjectProvider<YuhengTianquanActorResolver> tianquanActorResolvers,
             ObjectProvider<PermissionPolicyRegistry> policyRegistries,
-            ObjectProvider<GatewayPersistenceProperties> persistencePropertiesProvider)
+            ObjectProvider<GatewayPersistenceProperties> persistencePropertiesProvider,
+            ObjectProvider<TianquanJwtVerifier> tianquanJwtVerifiers)
             throws Exception {
         IdpBearerAuthenticationFilter idpFilter = idpFilters.getIfAvailable();
         Rbac3BearerAuthenticationFilter rbac3Filter = rbac3Filters.getIfAvailable();
@@ -154,12 +156,14 @@ public class GatewayAdminSecurityConfiguration {
             http.addFilterBefore(idpFilter, AnonymousAuthenticationFilter.class);
             http.addFilterBefore(exposureBearerErrors(objectMapper), IdpBearerAuthenticationFilter.class);
             var tianquanActorResolver = tianquanActorResolvers.getIfAvailable();
-            if (tianquanActorResolver != null) {
+            var tianquanJwtVerifier = tianquanJwtVerifiers.getIfAvailable();
+            if (tianquanActorResolver != null || tianquanJwtVerifier != null) {
                 http.addFilterBefore(
                         new YuhengTianquanSessionBridgeFilter(
                                 tianquanActorResolver,
                                 policyRegistries.getIfAvailable(),
-                                persistencePropertiesProvider.getIfAvailable()),
+                                persistencePropertiesProvider.getIfAvailable(),
+                                tianquanJwtVerifier),
                         IdpBearerAuthenticationFilter.class);
             }
             var observation = observations.getIfAvailable();

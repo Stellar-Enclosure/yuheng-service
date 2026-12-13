@@ -16,6 +16,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 import top.egon.cola.component.yuheng.admin.config.GatewayPersistenceProperties;
 import top.egon.cola.component.yuheng.admin.permission.GatewayPermissionCodes;
+import top.egon.cola.platform.tianquan.auth.starter.TianquanClientCredentialsClient;
+import top.egon.cola.platform.tianquan.auth.starter.TianquanJwtVerificationException;
+import top.egon.cola.platform.tianquan.auth.starter.TianquanJwtVerifier;
+import top.egon.cola.platform.tianquan.auth.starter.TianquanVerifiedJwtVO;
 import top.egon.cola.platform.tianquan.jianshen.contract.authorization.ActiveRoleDescriptor;
 import top.egon.cola.platform.tianquan.jianshen.contract.authorization.RuntimePolicyBinding;
 import top.egon.cola.platform.tianquan.jianshen.contract.authorization.SystemAuthorizationSnapshot;
@@ -98,15 +102,25 @@ public class YuhengTianquanSessionBridgeFilter extends OncePerRequestFilter {
     private final YuhengTianquanActorResolver actorResolver;
     private final RegistryMetadata registryMetadata;
     private final GatewayPersistenceProperties persistenceProperties;
+    private final TianquanJwtVerifier jwtVerifier;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public YuhengTianquanSessionBridgeFilter(
             YuhengTianquanActorResolver actorResolver,
             PermissionPolicyRegistry policyRegistry,
             GatewayPersistenceProperties persistenceProperties) {
+        this(actorResolver, policyRegistry, persistenceProperties, null);
+    }
+
+    public YuhengTianquanSessionBridgeFilter(
+            YuhengTianquanActorResolver actorResolver,
+            PermissionPolicyRegistry policyRegistry,
+            GatewayPersistenceProperties persistenceProperties,
+            TianquanJwtVerifier jwtVerifier) {
         this.actorResolver = actorResolver;
         this.registryMetadata = RegistryMetadata.extract(policyRegistry);
         this.persistenceProperties = persistenceProperties;
+        this.jwtVerifier = jwtVerifier;
     }
 
     @Override
@@ -120,8 +134,13 @@ public class YuhengTianquanSessionBridgeFilter extends OncePerRequestFilter {
             return true;
         }
         String token = authHeader.substring(7).trim();
-        // Only bridge opaque Tianquan session tokens (not 3-segment OAuth2 JWTs).
-        return token.isEmpty() || token.indexOf('.') >= 0;
+        if (token.isEmpty()) {
+            return true;
+        }
+        if (token.indexOf('.') < 0) {
+            return false;
+        }
+        return jwtVerifier == null || !jwtVerifier.isTianquanJwt(token);
     }
 
     @Override
@@ -129,9 +148,14 @@ public class YuhengTianquanSessionBridgeFilter extends OncePerRequestFilter {
             HttpServletRequest request,
             HttpServletResponse response,
             FilterChain filterChain) throws ServletException, IOException {
+        String rawBearer = request.getHeader(HttpHeaders.AUTHORIZATION).substring(7).trim();
         YuhengTianquanActor actor;
         try {
-            actor = actorResolver.requireActor(request);
+            if (jwtVerifier != null && jwtVerifier.isTianquanJwt(rawBearer)) {
+                actor = verifyTianquanJwtLocally(rawBearer, request);
+            } else {
+                actor = actorResolver.requireActor(request);
+            }
         } catch (YuhengTianquanSessionException ex) {
             writeError(response, ex.getStatus().value(), ex.getMessage());
             return;
@@ -205,7 +229,6 @@ public class YuhengTianquanSessionBridgeFilter extends OncePerRequestFilter {
                 UsernamePasswordAuthenticationToken.authenticated(userDetails, null, authorities);
         SecurityContextHolder.getContext().setAuthentication(auth);
 
-        String rawBearer = request.getHeader(HttpHeaders.AUTHORIZATION).substring(7).trim();
         HttpServletRequest sanitized = new AuthorizationStrippedRequestWrapper(request);
         VerifiedUserTokenCarrier.set(sanitized, rawBearer);
         ACTIVE_BRIDGED_SNAPSHOTS.put(tokenId, snapshot);
@@ -214,6 +237,72 @@ public class YuhengTianquanSessionBridgeFilter extends OncePerRequestFilter {
         } finally {
             ACTIVE_BRIDGED_SNAPSHOTS.remove(tokenId);
             VerifiedUserTokenCarrier.clear(sanitized);
+        }
+    }
+
+    private YuhengTianquanActor verifyTianquanJwtLocally(String rawToken, HttpServletRequest request) {
+        final TianquanVerifiedJwtVO verified;
+        try {
+            verified = jwtVerifier.verifyAccessToken(rawToken);
+        } catch (TianquanJwtVerificationException ex) {
+            throw YuhengTianquanSessionException.unauthorized(ex.getMessage());
+        }
+        if (verified.kind() == TianquanVerifiedJwtVO.TokenKind.USER_ACCESS) {
+            String headerTenantId = request.getHeader(TianquanClientCredentialsClient.HEADER_TENANT_ID);
+            if (headerTenantId != null && !headerTenantId.isBlank()
+                    && !headerTenantId.trim().equals(String.valueOf(verified.tenantId()))) {
+                throw YuhengTianquanSessionException.forbidden("请求头租户与当前登录令牌租户不匹配");
+            }
+            String headerTenantCode = request.getHeader(TianquanClientCredentialsClient.HEADER_TENANT_CODE);
+            if (headerTenantCode != null && !headerTenantCode.isBlank()
+                    && verified.tenantCode() != null && !verified.tenantCode().isBlank()
+                    && !headerTenantCode.trim().equalsIgnoreCase(verified.tenantCode())) {
+                throw YuhengTianquanSessionException.forbidden("请求头租户编码与当前登录令牌租户不匹配");
+            }
+            return new YuhengTianquanActor(
+                    verified.tenantId(),
+                    verified.tenantCode() == null ? "" : verified.tenantCode(),
+                    verified.superAdmin(),
+                    verified.userId(),
+                    verified.username() == null ? "" : verified.username(),
+                    Set.of("yuheng")
+            );
+        }
+        if (verified.kind() == TianquanVerifiedJwtVO.TokenKind.SERVICE_ACCESS) {
+            if (!verified.audience().contains("yuheng") && !verified.audience().contains("stellar-internal")) {
+                throw YuhengTianquanSessionException.forbidden("服务客户端令牌未获授访问玉衡网关资源 (audience=yuheng)");
+            }
+            long tenantId = resolveHeaderLong(request.getHeader(TianquanClientCredentialsClient.HEADER_TENANT_ID),
+                    persistenceProperties != null && persistenceProperties.getIdentityTenantId() != null
+                            ? persistenceProperties.getIdentityTenantId()
+                            : 1L);
+            String tenantCode = request.getHeader(TianquanClientCredentialsClient.HEADER_TENANT_CODE);
+            Long actingUserId = resolveOptionalLong(request.getHeader(TianquanClientCredentialsClient.HEADER_ACTING_USER_ID));
+            return new YuhengTianquanActor(
+                    tenantId,
+                    tenantCode == null ? "" : tenantCode.trim(),
+                    true,
+                    actingUserId,
+                    "client:" + verified.clientId(),
+                    Set.of("yuheng")
+            );
+        }
+        throw YuhengTianquanSessionException.unauthorized("不支持的天权令牌类型");
+    }
+
+    private static long resolveHeaderLong(String headerVal, long fallback) {
+        Long parsed = resolveOptionalLong(headerVal);
+        return parsed != null && parsed > 0L ? parsed : fallback;
+    }
+
+    private static Long resolveOptionalLong(String headerVal) {
+        if (headerVal == null || headerVal.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(headerVal.trim());
+        } catch (NumberFormatException ex) {
+            return null;
         }
     }
 
