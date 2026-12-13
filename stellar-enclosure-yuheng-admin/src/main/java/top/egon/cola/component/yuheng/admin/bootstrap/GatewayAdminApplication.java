@@ -1,10 +1,14 @@
 package top.egon.cola.component.yuheng.admin.bootstrap;
 
 
+import jakarta.validation.Validator;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import top.egon.cola.component.common.core.validation.ValidationUtils;
 import top.egon.cola.component.common.mybatis.autoconfigure.EgonColaMybatisPlusProperties;
 
 import java.util.Arrays;
@@ -40,6 +44,12 @@ import java.util.Arrays;
 public class GatewayAdminApplication {
 
     public static final String ADMIN_PACKAGE = "top.egon.cola.component.yuheng.admin";
+
+    @Bean("yuhengPrimaryValidationUtils")
+    @Primary
+    ValidationUtils yuhengPrimaryValidationUtils(Validator validator) {
+        return new ValidationUtils(validator);
+    }
 
     /**
      * 中文说明：执行 main 操作；该方法是 {@code GatewayAdminApplication} 的调用入口，负责根据输入完成对应的运行时、管理面或协议处理。
