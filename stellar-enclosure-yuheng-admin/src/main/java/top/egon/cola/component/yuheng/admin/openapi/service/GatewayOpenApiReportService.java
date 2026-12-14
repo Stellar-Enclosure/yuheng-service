@@ -322,7 +322,7 @@ public class GatewayOpenApiReportService {
         int schemaCount = schemas.isObject() ? schemas.size() : 0;
         Map<String, Object> docMap = objectMapper.convertValue(root, MAP_TYPE);
 
-        return snapshots.insertOrReuse(GatewayOpenApiSnapshotBO.builder()
+        GatewayOpenApiSnapshotBO candidate = GatewayOpenApiSnapshotBO.builder()
                 .id(SnowflakeIdGenerator.nextId())
                 .applicationId(document.candidate().applicationId())
                 .definitionSetId(null)
@@ -341,7 +341,33 @@ public class GatewayOpenApiReportService {
                 .fetchedAt(report.reportedAt())
                 .validatedAt(now)
                 .createdAt(now)
-                .build());
+                .build();
+
+        GatewayOpenApiSnapshotBO existing = snapshots.findByContract(
+                document.candidate().applicationId(),
+                report.buildId(),
+                group,
+                canonicalSha
+        ).orElse(null);
+        if (existing != null) {
+            if (!existing.getArtifactVersion().equals(candidate.getArtifactVersion())
+                    || !existing.getOpenapiVersion().equals(candidate.getOpenapiVersion())
+                    || !existing.getDocumentJson().equals(candidate.getDocumentJson())
+                    || !"VALID".equals(existing.getValidationStatus())
+                    || existing.getOperationCount() != candidate.getOperationCount()
+                    || existing.getSchemaCount() != candidate.getSchemaCount()) {
+                throw new IllegalStateException(
+                        "YUHENG_OPENAPI_SNAPSHOT_CONFLICT: immutable contract "
+                                + candidate.getApplicationId()
+                                + "/"
+                                + candidate.getBuildId()
+                                + "/"
+                                + candidate.getOpenapiGroup()
+                );
+            }
+            return existing;
+        }
+        return snapshots.insertOrReuse(candidate);
     }
 
     private void recordValidSyncState(

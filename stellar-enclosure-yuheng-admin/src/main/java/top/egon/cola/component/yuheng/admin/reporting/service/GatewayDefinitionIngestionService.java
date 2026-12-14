@@ -252,9 +252,10 @@ public class GatewayDefinitionIngestionService {
             )
                     || !"VALID".equals(snapshot.getValidationStatus())
                     || (snapshot.getDefinitionSetId() != null
-                    && !command.report().definitionSetId().equals(
-                    snapshot.getDefinitionSetId()
-            ))) {
+                    && !sameDefinitionSetId(
+                            command.report().definitionSetId(),
+                            snapshot.getDefinitionSetId()
+                    ))) {
                 throw new IllegalArgumentException(
                         "YUHENG_OPENAPI_SNAPSHOT_CONFLICT: snapshot does not "
                                 + "belong to the command"
@@ -272,6 +273,41 @@ public class GatewayDefinitionIngestionService {
                             + "match the report groups"
             );
         }
+    }
+
+    private boolean sameDefinitionSetId(
+            String reportDefinitionSetId,
+            String snapshotDefinitionSetId) {
+        if (reportDefinitionSetId == null || snapshotDefinitionSetId == null) {
+            return false;
+        }
+        String left = reportDefinitionSetId.trim();
+        String right = snapshotDefinitionSetId.trim();
+        if (left.equals(right)) {
+            return true;
+        }
+        Long leftNumeric = definitionSetColumnValue(left);
+        Long rightNumeric = definitionSetColumnValue(right);
+        return leftNumeric != null && leftNumeric.equals(rightNumeric);
+    }
+
+    private static Long definitionSetColumnValue(String opaqueId) {
+        if (opaqueId == null || opaqueId.isBlank()) {
+            return null;
+        }
+        try {
+            long parsed = Long.parseLong(opaqueId.trim());
+            if (parsed > 0L) {
+                return parsed;
+            }
+        } catch (NumberFormatException ignored) {
+            // Fall through to 64-hex digest projection used by MP snapshot/report stores.
+        }
+        if (opaqueId.trim().matches("[0-9a-f]{64}")) {
+            String hex = opaqueId.trim().substring(0, 16);
+            return Math.max(1L, Long.parseUnsignedLong(hex, 16) & Long.MAX_VALUE);
+        }
+        return null;
     }
 
     private GatewayInterfaceDefinitionReportResult result(

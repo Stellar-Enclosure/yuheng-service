@@ -132,6 +132,57 @@ class GatewayDefinitionIngestionServiceTest {
                 .hasMessageContaining("link failure");
     }
 
+    @Test
+    void acceptsReusedSnapshotAlreadyLinkedViaMigratedNumericDefinitionSetId() {
+        GatewayDefinitionReportRepository reports =
+                mock(GatewayDefinitionReportRepository.class);
+        GatewayOpenApiSnapshotRepository snapshots =
+                mock(GatewayOpenApiSnapshotRepository.class);
+        GatewayInterfaceDefinitionReport report = report(
+                "set-http-1",
+                "HTTP",
+                "OPENAPI31"
+        );
+        String numericLinkedId = Long.toString(
+                Math.max(
+                        1L,
+                        Long.parseUnsignedLong(
+                                report.definitionSetId().substring(0, 16),
+                                16
+                        ) & Long.MAX_VALUE
+                )
+        );
+        GatewayOpenApiSnapshotBO linkedSnapshot = snapshot("snapshot-orders");
+        linkedSnapshot.setDefinitionSetId(numericLinkedId);
+
+        when(reports.definitionSetExists("app-1", report.definitionSetId()))
+                .thenReturn(true);
+        when(snapshots.findById("snapshot-orders"))
+                .thenReturn(Optional.of(linkedSnapshot));
+        when(snapshots.linkAllToDefinitionSet(
+                List.of("snapshot-orders"),
+                report.definitionSetId()
+        )).thenReturn(1);
+        GatewayDefinitionIngestionService service = service(
+                reports,
+                snapshots
+        );
+
+        GatewayInterfaceDefinitionReportResult result = service.ingest(
+                new GatewayDefinitionIngestionCommandDTO(
+                        "app-1",
+                        GatewayDefinitionSourceTypeEnum.OPENAPI31,
+                        "a".repeat(64),
+                        report,
+                        List.of("snapshot-orders")
+                )
+        );
+
+        assertThat(result.status()).isEqualTo(
+                GatewayInterfaceDefinitionReportResult.Status.ACCEPTED_WITH_WARNINGS
+        );
+    }
+
     private GatewayDefinitionIngestionService service(
             GatewayDefinitionReportRepository reports,
             GatewayOpenApiSnapshotRepository snapshots) {
