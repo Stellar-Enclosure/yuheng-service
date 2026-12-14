@@ -202,9 +202,11 @@ public final class GatewayManagedDdlFactory implements EgonColaShardingDataSourc
         preceding.add(EgonColaShardingTopologyValidator.fingerprint(precedingProfiles, topology.schemas()));
         precedingProfiles.remove(GatewayPersistenceConfiguration.URL_EXPOSURE_TABLE);
         preceding.add(EgonColaShardingTopologyValidator.fingerprint(precedingProfiles, topology.schemas()));
+        Set<String> shardPrimaryLogicalNames = Set.copyOf(GatewayPersistenceConfiguration.shardPrimaryLogicalNames(shardingProperties));
         List<EgonColaDdlTargetBO> targets = new ArrayList<>();
         for (EgonColaShardingProperties.PhysicalDataSourceProperties dataSource : shardingProperties.getDataSources()) {
-            if (!EgonColaShardingProperties.DataSourceRoleEnum.PRIMARY.equals(dataSource.role())) {
+            if (!EgonColaShardingProperties.DataSourceRoleEnum.PRIMARY.equals(dataSource.role())
+                    || !shardPrimaryLogicalNames.contains(dataSource.logicalName())) {
                 continue;
             }
             DataSource physicalDataSource = physical.get(dataSource.name());

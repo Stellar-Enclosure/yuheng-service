@@ -23,10 +23,11 @@ class GatewayUrlExposureSchemaTest {
 
     private static final String ROOT = "db/egon-mp/";
     private static final String SCRIPT = "20261117_003_yuheng_url_exposure.sql";
-    private static final List<String> VERSIONS = List.of("20260922_001", "20261116_002", "20261117_003", "20261117_004");
+    private static final List<String> VERSIONS = List.of("20260922_001", "20261116_002", "20261117_003", "20261117_004", "20261214_001");
     private static final List<String> PATHS = List.of(ROOT + "20260922_001_yuheng_schema.sql",
             ROOT + "20261116_002_yuheng_llm_cache.sql", ROOT + SCRIPT,
-            ROOT + "20261117_004_yuheng_exposure_outbox.sql");
+            ROOT + "20261117_004_yuheng_exposure_outbox.sql",
+            ROOT + "20261214_001_yuheng_multishard_tables.sql");
     private static final List<String> FROZEN_PREFIX = List.of(
             "22dc8ec627ee6e0eaabb1c8ecad55f80798a5d061abcc96a964966bf74de493e",
             "44024a6466e59905ad27c5c35b38c47d573688f935b18602bc648824687987e7",

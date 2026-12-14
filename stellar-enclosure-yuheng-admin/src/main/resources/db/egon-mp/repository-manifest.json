@@ -20,6 +20,11 @@
       "version": "20261117_004",
       "path": "db/egon-mp/20261117_004_yuheng_exposure_outbox.sql",
       "sha256": "a800d8a7cfc296851005dbbaf81cfe701ed20af69717b467716e74dd54739488"
+    },
+    {
+      "version": "20261214_001",
+      "path": "db/egon-mp/20261214_001_yuheng_multishard_tables.sql",
+      "sha256": "79dc85c530af63b055e8f17d4cece233fd0e5e747532324be79e7b552220dd33"
     }
   ]
 }

@@ -241,6 +241,8 @@ interface GatewayOperationMapping {
     @Mapping(target = "revision", source = "revision")
     @Mapping(target = "deprecatedAt", ignore = true)
     @Mapping(target = "tenantId", ignore = true)
+    @Mapping(target = "orgId", ignore = true)
+    @Mapping(target = "deptId", ignore = true)
     @Mapping(target = "createUserId", ignore = true)
     @Mapping(target = "createTime", ignore = true)
     @Mapping(target = "updateUserId", ignore = true)

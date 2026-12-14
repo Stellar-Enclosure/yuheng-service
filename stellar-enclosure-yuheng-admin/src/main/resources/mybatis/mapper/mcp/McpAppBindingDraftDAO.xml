@@ -6,6 +6,8 @@
     <resultMap id="McpAppBindingDraftResultMap" type="top.egon.cola.component.yuheng.admin.mcp.domain.po.McpAppBindingDraftPO">
         <id column="id" property="id"/>
         <result column="tenant_id" property="tenantId"/>
+        <result column="org_id" property="orgId"/>
+        <result column="dept_id" property="deptId"/>
         <result column="create_user_id" property="createUserId"/>
         <result column="create_time" property="createTime" jdbcType="TIMESTAMP"/>
         <result column="update_user_id" property="updateUserId"/>
@@ -20,7 +22,7 @@
         <result column="enabled" property="enabled"/>
         <result column="revision" property="revision"/>
     </resultMap>
-    <sql id="columns">id, tenant_id, create_user_id, create_time, update_user_id, update_time, deleted_at, version, gateway_group_id, server_id, tool_name, app_artifact_id, content, enabled, revision</sql>
+    <sql id="columns">id, tenant_id, org_id, dept_id, create_user_id, create_time, update_user_id, update_time, deleted_at, version, gateway_group_id, server_id, tool_name, app_artifact_id, content, enabled, revision</sql>
     <select id="selectActiveById" resultMap="McpAppBindingDraftResultMap">
         SELECT <include refid="columns"/> FROM gateway_mcp_app_binding_draft WHERE id = #{id} AND deleted_at IS NULL
     </select>

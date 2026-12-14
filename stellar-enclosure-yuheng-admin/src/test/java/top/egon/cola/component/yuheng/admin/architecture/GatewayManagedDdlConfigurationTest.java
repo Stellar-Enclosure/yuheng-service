@@ -73,7 +73,7 @@ class GatewayManagedDdlConfigurationTest {
     private static final String TECHNICAL_TABLE = "ddl_history";
     private static final String EXPOSURE_SINGLE_TABLE = "gateway_url_exposure_t0";
     private static final Pattern CREATE_TABLE =
-            Pattern.compile("CREATE TABLE (?:IF NOT EXISTS )?(?:[a-z_][a-z0-9_]*\\.)?([a-z][a-z0-9_]*)",
+            Pattern.compile("CREATE TABLE (?:IF NOT EXISTS )?+(?:[a-z_][a-z0-9_]*\\.)?+([a-z][a-z0-9_]*)(?![a-z0-9_.%])",
                     Pattern.CASE_INSENSITIVE);
     // 真实模型一律写成 @TableName(value = "…", autoResultMap = true)，简写形式也必须支持。
     // Every row model spells it out as @TableName(value = "…", autoResultMap = true); the short form stays accepted too.
@@ -102,13 +102,14 @@ class GatewayManagedDdlConfigurationTest {
     void exposureOutboxAppendsOnlyTheFourthManagedScriptToTheImmutablePrefix() throws IOException {
         var manifest = new ObjectMapper().readValue(readResource(MANIFEST_RESOURCE), EgonColaDdlManifestBO.class);
         assertThat(manifest.scripts()).extracting(EgonColaDdlManifestBO.ScriptBO::version)
-                .containsExactly("20260922_001", "20261116_002", "20261117_003", "20261117_004");
+                .containsExactly("20260922_001", "20261116_002", "20261117_003", "20261117_004", "20261214_001");
         assertThat(manifest.scripts().subList(0, 3)).extracting(EgonColaDdlManifestBO.ScriptBO::sha256).containsExactly(
                 "22dc8ec627ee6e0eaabb1c8ecad55f80798a5d061abcc96a964966bf74de493e",
                 "44024a6466e59905ad27c5c35b38c47d573688f935b18602bc648824687987e7",
                 "2d71e8c91db6f6d058bfc797532fe4a0866f7b1dd9f2e5daaf73f8b9d74eb17b");
+        assertThat(manifest.scripts().get(3).path()).isEqualTo("db/egon-mp/20261117_004_yuheng_exposure_outbox.sql");
         var head = manifest.scripts().getLast();
-        assertThat(head.path()).isEqualTo("db/egon-mp/20261117_004_yuheng_exposure_outbox.sql");
+        assertThat(head.path()).isEqualTo("db/egon-mp/20261214_001_yuheng_multishard_tables.sql");
         assertThat(head.sha256()).isEqualTo(HexFormat.of().formatHex(sha256(readResource(head.path()).getBytes(StandardCharsets.UTF_8))));
     }
 
@@ -198,7 +199,7 @@ class GatewayManagedDdlConfigurationTest {
                 new ObjectMapper().readValue(readResource(MANIFEST_RESOURCE), EgonColaDdlManifestBO.class);
         assertThat(manifest.family()).isEqualTo("web");
         assertThat(manifest.scripts()).extracting(EgonColaDdlManifestBO.ScriptBO::version)
-                .containsExactly(EXPECTED_VERSION, "20261116_002", "20261117_003", "20261117_004");
+                .containsExactly(EXPECTED_VERSION, "20261116_002", "20261117_003", "20261117_004", "20261214_001");
         EgonColaDdlManifestBO.ScriptBO script = manifest.scripts().get(0);
         assertThat(script.version()).isEqualTo(EXPECTED_VERSION);
         assertThat(script.path()).isEqualTo(SQL_RESOURCE);

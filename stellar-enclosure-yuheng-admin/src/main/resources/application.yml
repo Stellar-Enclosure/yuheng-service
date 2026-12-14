@@ -229,6 +229,7 @@ egon:
             min-idle-size: ${DTP_REDIS_MIN_IDLE_SIZE:4}
       transactional-outbox:
         enabled: true
+        require-active-transaction: ${EGON_OUTBOX_REQUIRE_ACTIVE_TRANSACTION:false}
         polling:
           enabled: false
         cleanup:

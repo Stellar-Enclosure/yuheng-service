@@ -222,7 +222,7 @@ class GatewayProfileParityTest {
         assertThat(manifest.path("family").asText()).isEqualTo("web");
         JsonNode scripts = manifest.path("scripts");
         assertThat(scripts.isArray()).isTrue();
-        assertThat(scripts).hasSize(4);
+        assertThat(scripts).hasSize(5);
         List<String> versions = new ArrayList<>();
         for (JsonNode script : scripts) {
             String version = script.path("version").asText();
@@ -236,7 +236,7 @@ class GatewayProfileParityTest {
                     .isEqualTo(fingerprint);
             versions.add(version);
         }
-        assertThat(versions).containsExactly("20260922_001", "20261116_002", "20261117_003", "20261117_004");
+        assertThat(versions).containsExactly("20260922_001", "20261116_002", "20261117_003", "20261117_004", "20261214_001");
 
         List<String> hardCoded = new ArrayList<>();
         for (String module : IDENTITY_BINDINGS.keySet()) {

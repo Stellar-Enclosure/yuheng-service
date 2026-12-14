@@ -8,6 +8,8 @@
     <resultMap id="McpApprovalResultMap" type="top.egon.cola.component.yuheng.mcp.engine.mcp.domain.po.McpApprovalRecordPO">
         <id column="id" property="id"/>
         <result column="tenant_id" property="tenantId"/>
+        <result column="org_id" property="orgId"/>
+        <result column="dept_id" property="deptId"/>
         <result column="create_user_id" property="createUserId"/>
         <result column="create_time" property="createTime" jdbcType="TIMESTAMP"/>
         <result column="update_user_id" property="updateUserId"/>
@@ -28,7 +30,7 @@
         <result column="approval_key" property="approvalKey"/>
         <result column="subject_tenant_id" property="subjectTenantId"/>
     </resultMap>
-    <sql id="columns">id, tenant_id, create_user_id, create_time, update_user_id, update_time, deleted_at, version, token_digest, subject_id, client_id, server_code, tool_name, argument_digest, status, revision, issued_at, expires_at, consumed_at, approval_key, subject_tenant_id</sql>
+    <sql id="columns">id, tenant_id, org_id, dept_id, create_user_id, create_time, update_user_id, update_time, deleted_at, version, token_digest, subject_id, client_id, server_code, tool_name, argument_digest, status, revision, issued_at, expires_at, consumed_at, approval_key, subject_tenant_id</sql>
     <select id="selectActiveById" resultMap="McpApprovalResultMap">
         SELECT <include refid="columns"/> FROM gateway_mcp_approval WHERE id = #{id} AND deleted_at IS NULL
     </select>

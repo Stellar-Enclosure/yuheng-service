@@ -52,6 +52,8 @@ public class GatewayUrlExposurePersistenceConverter implements BaseConverter<Gat
 interface GatewayUrlExposureMapping {
 
     @BeanMapping(builder = @Builder(disableBuilder = true))
+    @Mapping(target = "orgId", ignore = true)
+    @Mapping(target = "deptId", ignore = true)
     @Mapping(target = "observation", source = "observation", qualifiedByName = "copyObservation")
     GatewayUrlExposurePO toPersistence(GatewayUrlExposureBO business);
 

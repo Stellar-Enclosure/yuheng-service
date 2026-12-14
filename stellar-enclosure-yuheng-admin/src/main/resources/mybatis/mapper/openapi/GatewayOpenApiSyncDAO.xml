@@ -4,6 +4,8 @@
     <resultMap id="GatewayOpenApiSyncResultMap" type="top.egon.cola.component.yuheng.admin.openapi.domain.po.GatewayOpenApiSyncRecordPO">
         <id column="id" property="id"/>
         <result column="tenant_id" property="tenantId"/>
+        <result column="org_id" property="orgId"/>
+        <result column="dept_id" property="deptId"/>
         <result column="create_user_id" property="createUserId"/>
         <result column="create_time" property="createTime" jdbcType="TIMESTAMP"/>
         <result column="update_user_id" property="updateUserId"/>
@@ -30,7 +32,7 @@
         <result column="next_retry_at" property="nextRetryAt" jdbcType="TIMESTAMP"/>
         <result column="revision" property="revision"/>
     </resultMap>
-    <sql id="columns">id, tenant_id, create_user_id, create_time, update_user_id, update_time, deleted_at, version, application_id, build_id, artifact_version, openapi_group, provider_service_name, provider_group, provider_version, status, latest_snapshot_id, definition_set_id, last_instance_id, attempt_count, last_error_code, last_error_message, first_discovered_at, last_attempt_at, last_success_at, next_retry_at, revision</sql>
+    <sql id="columns">id, tenant_id, org_id, dept_id, create_user_id, create_time, update_user_id, update_time, deleted_at, version, application_id, build_id, artifact_version, openapi_group, provider_service_name, provider_group, provider_version, status, latest_snapshot_id, definition_set_id, last_instance_id, attempt_count, last_error_code, last_error_message, first_discovered_at, last_attempt_at, last_success_at, next_retry_at, revision</sql>
     <select id="selectActiveById" resultMap="GatewayOpenApiSyncResultMap">
         SELECT <include refid="columns"/> FROM gateway_openapi_sync_state WHERE id = #{id} AND deleted_at IS NULL
     </select>

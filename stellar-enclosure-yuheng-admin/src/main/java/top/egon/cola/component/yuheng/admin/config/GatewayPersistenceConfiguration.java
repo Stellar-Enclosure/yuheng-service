@@ -170,18 +170,19 @@ public class GatewayPersistenceConfiguration implements SmartInitializingSinglet
 
     /**
      * Registers only the new control table before the component assembles STRATEGY YAML.
-     * The supported installation is explicitly one PRIMARY with LOCAL transactions; read/write splitting
-     * is rejected because a logical SINGLE group would otherwise permit replica reads of current intent.
+     * Supports either a single LOCAL PRIMARY (1x1) or a dedicated control SINGLE PRIMARY paired with explicit
+     * tenant shard PRIMARY groups; read/write splitting and XA/NATIVE rules remain rejected.
      */
     public static void prepareUrlExposureControlTopology(EgonColaShardingProperties properties) {
-        var primary = requireControlPrimary(properties);
-        if (properties.getTables() == null || !properties.getTables().keySet().containsAll(CONTROL_BUSINESS_TABLES)) {
-            throw new EgonColaMybatisPlusConfigurationException("URL_EXPOSURE_CONTROL_ROUTES_REQUIRED");
-        }
+        var resolved = resolveControlTopology(properties);
+        String controlPrimary = resolved.controlPrimary();
+        List<String> shardGroups = resolved.shardGroups();
+        boolean multiPrimary = resolved.multiPrimary();
+
         Map<String, EgonColaShardingProperties.TableProperties> tables = new LinkedHashMap<>(properties.getTables());
         var existing = tables.get(URL_EXPOSURE_TABLE);
         if (existing != null && (!"SINGLE".equals(existing.type())
-                || !primary.logicalName().equals(existing.dataSource()) || !"public".equals(existing.schema())
+                || !controlPrimary.equals(existing.dataSource()) || !"public".equals(existing.schema())
                 || existing.shardingColumn() != null && !existing.shardingColumn().isBlank()
                 || existing.rootKeyName() != null && !existing.rootKeyName().isBlank()
                 || existing.tableColumns() != null && !existing.tableColumns().isEmpty()
@@ -197,39 +198,61 @@ public class GatewayPersistenceConfiguration implements SmartInitializingSinglet
             if (tableName.startsWith("gateway_url_exposure") && !URL_EXPOSURE_TABLE.equals(tableName)) {
                 throw new EgonColaMybatisPlusConfigurationException("URL_EXPOSURE_SINGLE_ROUTE_REQUIRED");
             }
-            boolean sameGroup = table.shardGroups() == null || table.shardGroups().isEmpty()
-                    || table.shardGroups().equals(List.of(primary.logicalName()));
+            boolean sameGroup = multiPrimary
+                    ? ("SINGLE".equals(table.type())
+                        ? (table.shardGroups() == null || table.shardGroups().isEmpty())
+                        : shardGroups.equals(table.shardGroups()))
+                    : (table.shardGroups() == null || table.shardGroups().isEmpty()
+                        || table.shardGroups().equals(shardGroups));
             boolean primaryTarget = table.dataSource() == null || table.dataSource().isBlank()
-                    || primary.logicalName().equals(table.dataSource());
+                    || controlPrimary.equals(table.dataSource());
             boolean standard = "STANDARD_TENANT_ID".equals(table.type()) && "public".equals(table.schema())
                     && (table.shardingColumn() == null || table.shardingColumn().isBlank()
                         || "tenant_id".equals(table.shardingColumn()));
-            boolean single = "SINGLE".equals(table.type()) && primary.logicalName().equals(table.dataSource())
+            boolean single = "SINGLE".equals(table.type()) && controlPrimary.equals(table.dataSource())
                     && ("public".equals(table.schema())
                         || OUTBOX_TABLES.contains(tableName) && "egon_outbox".equals(table.schema()));
-            // Step 24 may supply the existing Components Outbox route; this does not add its dependency or schema.
-            boolean outbox = "egon_cola_outbox_message".equals(tableName)
+            boolean outboxTechnical = OUTBOX_MESSAGE_TABLE.equals(tableName)
                     && "TECHNICAL_GROUP".equals(table.type()) && "egon_outbox".equals(table.schema())
-                    && primary.logicalName().equals(table.dataSource())
-                    && List.of(primary.logicalName()).equals(table.shardGroups())
+                    && controlPrimary.equals(table.dataSource())
+                    && shardGroups.equals(table.shardGroups())
                     && (table.shardingColumn() == null || "shard_slot".equals(table.shardingColumn()));
-            if (!sameGroup || !primaryTarget || !(standard || single || outbox)
+            boolean outboxTenantSharded = OUTBOX_MESSAGE_TABLE.equals(tableName)
+                    && "STANDARD_TENANT_ID".equals(table.type()) && "egon_outbox".equals(table.schema())
+                    && (table.dataSource() == null || table.dataSource().isBlank())
+                    && "tenant_id".equals(table.shardingColumn())
+                    && List.of("tenant_id", "shard_slot").equals(table.tableColumns())
+                    && shardGroups.equals(table.shardGroups());
+            if (!sameGroup || !primaryTarget || !(standard || single || outboxTechnical || outboxTenantSharded)
                     || CONTROL_BUSINESS_TABLES.contains(tableName) && !standard) {
                 throw new EgonColaMybatisPlusConfigurationException("URL_EXPOSURE_CONTROL_ROUTE_MISMATCH");
             }
         }
         tables.putIfAbsent(URL_EXPOSURE_TABLE, new EgonColaShardingProperties.TableProperties(
-                "SINGLE", primary.logicalName(), null, null, null, "public"));
+                "SINGLE", controlPrimary, null, null, null, "public"));
         properties.setTables(tables);
     }
 
-    /** Adds only the component-owned schema nodes to the same proven 1x1 LOCAL PRIMARY. */
+    /** Adds the component-owned outbox schema nodes (SINGLE in 1x1 mode, or tenant-sharded messages + SINGLE coordination in multi-primary mode). */
     public static void prepareExposureOutboxTopology(EgonColaShardingProperties properties) {
         prepareUrlExposureControlTopology(properties);
-        var primary = requireControlPrimary(properties);
+        var resolved = resolveControlTopology(properties);
+        String controlPrimary = resolved.controlPrimary();
         var tables = new LinkedHashMap<>(properties.getTables());
         for (String name : OUTBOX_TABLES) {
-            var expected = new EgonColaShardingProperties.TableProperties("SINGLE", primary.logicalName(),
+            if (OUTBOX_MESSAGE_TABLE.equals(name) && resolved.multiPrimary()) {
+                int tablesPerGroup = resolved.tablesPerGroup();
+                var expectedSharded = new EgonColaShardingProperties.TableProperties(
+                        "STANDARD_TENANT_ID", null, "tenant_id", List.of("tenant_id", "shard_slot"), null,
+                        "egon_outbox", resolved.shardGroups(), tablesPerGroup, null, null, null);
+                var existing = tables.get(name);
+                if (existing != null && !expectedSharded.equals(existing)) {
+                    throw new EgonColaMybatisPlusConfigurationException("URL_EXPOSURE_OUTBOX_SINGLE_ROUTE_REQUIRED");
+                }
+                tables.putIfAbsent(name, expectedSharded);
+                continue;
+            }
+            var expected = new EgonColaShardingProperties.TableProperties("SINGLE", controlPrimary,
                     null, null, null, "egon_outbox");
             var existing = tables.get(name);
             if (existing != null && !expected.equals(existing)) {
@@ -243,59 +266,129 @@ public class GatewayPersistenceConfiguration implements SmartInitializingSinglet
     /** Checks the component's materialized addresses before the managed DDL runner may receive any target. */
     public static void validateUrlExposureControlTopology(EgonColaShardingProperties properties,
                                                          EgonColaShardingTopologyValidator.TopologyBO topology) {
-        var primary = requireControlPrimary(properties);
+        var resolved = resolveControlTopology(properties);
+        String controlPrimary = resolved.controlPrimary();
+        Map<String, String> expectedSchemas = new LinkedHashMap<>();
+        for (var ds : properties.getDataSources()) {
+            expectedSchemas.put(ds.logicalName(), "public");
+        }
         if (topology == null || topology.profiles() == null || topology.schemas() == null
                 || properties.getTables() == null || !topology.profiles().keySet().equals(properties.getTables().keySet())
-                || !Map.of(primary.logicalName(), "public").equals(topology.schemas())) {
+                || !expectedSchemas.equals(topology.schemas())) {
             throw new EgonColaMybatisPlusConfigurationException("URL_EXPOSURE_CONTROL_ROUTE_MISMATCH");
         }
         var exposure = topology.profiles().get(URL_EXPOSURE_TABLE);
         if (exposure == null || exposure.kind() != EgonColaRoutingProfileBO.TableKindEnum.SINGLE
-                || !singleNode(exposure).equals(new EgonColaPhysicalTargetBO(primary.logicalName(), "public", URL_EXPOSURE_TABLE))) {
+                || !singleNode(exposure).equals(new EgonColaPhysicalTargetBO(controlPrimary, "public", URL_EXPOSURE_TABLE))) {
             throw new EgonColaMybatisPlusConfigurationException("URL_EXPOSURE_SINGLE_ROUTE_REQUIRED");
         }
         for (String table : CONTROL_BUSINESS_TABLES) {
             var profile = topology.profiles().get(table);
-            if (profile == null || profile.kind() != EgonColaRoutingProfileBO.TableKindEnum.TENANT_LEGACY
-                    || !singleNode(profile).equals(new EgonColaPhysicalTargetBO(primary.logicalName(), "public", table + "_t0"))) {
-                throw new EgonColaMybatisPlusConfigurationException("URL_EXPOSURE_CONTROL_ROUTE_MISMATCH");
-            }
+            validateStandardTenantProfile(table, properties.getTables().get(table), profile, resolved);
         }
         for (var entry : topology.profiles().entrySet()) {
-            var table = properties.getTables().get(entry.getKey());
+            String tableName = entry.getKey();
+            var table = properties.getTables().get(tableName);
             var profile = entry.getValue();
-            var node = singleNode(profile);
-            var kind = switch (table.type()) {
-                case "STANDARD_TENANT_ID" -> EgonColaRoutingProfileBO.TableKindEnum.TENANT_LEGACY;
-                case "SINGLE" -> EgonColaRoutingProfileBO.TableKindEnum.SINGLE;
-                case "TECHNICAL_GROUP" -> EgonColaRoutingProfileBO.TableKindEnum.TECHNICAL_GROUP;
+            switch (table.type()) {
+                case "STANDARD_TENANT_ID" -> validateStandardTenantProfile(tableName, table, profile, resolved);
+                case "SINGLE" -> {
+                    var node = singleNode(profile);
+                    if (profile.kind() != EgonColaRoutingProfileBO.TableKindEnum.SINGLE
+                            || !controlPrimary.equals(node.group())
+                            || !table.schema().equals(node.schema())
+                            || !tableName.equals(node.table())) {
+                        throw new EgonColaMybatisPlusConfigurationException("URL_EXPOSURE_CONTROL_ROUTE_MISMATCH");
+                    }
+                }
+                case "TECHNICAL_GROUP" -> {
+                    var node = singleNode(profile);
+                    if (profile.kind() != EgonColaRoutingProfileBO.TableKindEnum.TECHNICAL_GROUP
+                            || !controlPrimary.equals(node.group())
+                            || !table.schema().equals(node.schema())
+                            || !tableName.equals(node.table())) {
+                        throw new EgonColaMybatisPlusConfigurationException("URL_EXPOSURE_CONTROL_ROUTE_MISMATCH");
+                    }
+                }
                 default -> throw new EgonColaMybatisPlusConfigurationException("URL_EXPOSURE_CONTROL_ROUTE_MISMATCH");
-            };
-            String actualTable = "STANDARD_TENANT_ID".equals(table.type()) ? entry.getKey() + "_t0" : entry.getKey();
-            if (profile.kind() != kind || !primary.logicalName().equals(node.group())
-                    || !table.schema().equals(node.schema()) || !actualTable.equals(node.table())) {
-                throw new EgonColaMybatisPlusConfigurationException("URL_EXPOSURE_CONTROL_ROUTE_MISMATCH");
             }
         }
     }
 
-    private static EgonColaShardingProperties.PhysicalDataSourceProperties requireControlPrimary(
-            EgonColaShardingProperties properties) {
+    private static void validateStandardTenantProfile(String tableName,
+                                                      EgonColaShardingProperties.TableProperties table,
+                                                      EgonColaRoutingProfileBO profile,
+                                                      ResolvedControlTopology resolved) {
+        if (profile == null || profile.kind() != EgonColaRoutingProfileBO.TableKindEnum.TENANT_LEGACY
+                || profile.tenantSlotCount() != 1 || profile.secondaryBucketCount() != 1) {
+            throw new EgonColaMybatisPlusConfigurationException("URL_EXPOSURE_CONTROL_ROUTE_MISMATCH");
+        }
+        int tablesPerGroup = table.tablesPerGroup() != null ? table.tablesPerGroup() : 1;
+        List<String> groups = resolved.shardGroups();
+        List<EgonColaPhysicalTargetBO> expectedNodes = new java.util.ArrayList<>(groups.size() * tablesPerGroup);
+        for (int groupIdx = 0; groupIdx < groups.size(); groupIdx++) {
+            for (int localIdx = 0; localIdx < tablesPerGroup; localIdx++) {
+                int globalSlot = groupIdx * tablesPerGroup + localIdx;
+                expectedNodes.add(new EgonColaPhysicalTargetBO(groups.get(groupIdx), table.schema(), tableName + "_t" + globalSlot));
+            }
+        }
+        List<EgonColaPhysicalTargetBO> actualNodes = profile.actualNodes().values().stream().flatMap(List::stream).toList();
+        if (!expectedNodes.equals(actualNodes)) {
+            throw new EgonColaMybatisPlusConfigurationException("URL_EXPOSURE_CONTROL_ROUTE_MISMATCH");
+        }
+    }
+
+    static List<String> shardPrimaryLogicalNames(EgonColaShardingProperties properties) {
+        return resolveControlTopology(properties).shardGroups();
+    }
+
+    private static ResolvedControlTopology resolveControlTopology(EgonColaShardingProperties properties) {
         if (properties == null || !properties.isEnabled()
                 || properties.getMode() != EgonColaShardingProperties.ModeEnum.SHARDING
                 || properties.getConfigStyle() != EgonColaShardingProperties.ConfigStyleEnum.STRATEGY
                 || !"LOCAL".equals(properties.getTransactionDefaultType())
                 || properties.getNativeRulesResource() != null && !properties.getNativeRulesResource().isBlank()
-                || properties.getDataSources() == null || properties.getDataSources().size() != 1) {
+                || properties.getDataSources() == null || properties.getDataSources().isEmpty()) {
             throw new EgonColaMybatisPlusConfigurationException("URL_EXPOSURE_CONTROL_PRIMARY_REQUIRED");
         }
-        var primary = properties.getDataSources().getFirst();
-        if (primary == null || primary.role() != EgonColaShardingProperties.DataSourceRoleEnum.PRIMARY
-                || primary.name() == null || !primary.name().equals(primary.logicalName())
-                || !"org.postgresql.Driver".equals(primary.driverClassName())) {
+        List<String> allPrimaries = new java.util.ArrayList<>(properties.getDataSources().size());
+        for (var ds : properties.getDataSources()) {
+            if (ds == null || ds.role() != EgonColaShardingProperties.DataSourceRoleEnum.PRIMARY
+                    || ds.name() == null || !ds.name().equals(ds.logicalName())
+                    || !"org.postgresql.Driver".equals(ds.driverClassName())
+                    || allPrimaries.contains(ds.logicalName())) {
+                throw new EgonColaMybatisPlusConfigurationException("URL_EXPOSURE_CONTROL_PRIMARY_REQUIRED");
+            }
+            allPrimaries.add(ds.logicalName());
+        }
+        if (allPrimaries.size() == 1) {
+            if (properties.getTables() == null || !properties.getTables().keySet().containsAll(CONTROL_BUSINESS_TABLES)) {
+                throw new EgonColaMybatisPlusConfigurationException("URL_EXPOSURE_CONTROL_ROUTES_REQUIRED");
+            }
+            var firstControl = properties.getTables().get(CONTROL_BUSINESS_TABLES.getFirst());
+            int tablesPerGroup = firstControl != null && firstControl.tablesPerGroup() != null ? firstControl.tablesPerGroup() : 1;
+            return new ResolvedControlTopology(allPrimaries.getFirst(), List.copyOf(allPrimaries), tablesPerGroup, false);
+        }
+        if (properties.getTables() == null || !properties.getTables().keySet().containsAll(CONTROL_BUSINESS_TABLES)) {
             throw new EgonColaMybatisPlusConfigurationException("URL_EXPOSURE_CONTROL_PRIMARY_REQUIRED");
         }
-        return primary;
+        var firstControl = properties.getTables().get(CONTROL_BUSINESS_TABLES.getFirst());
+        if (firstControl == null || firstControl.shardGroups() == null || firstControl.shardGroups().isEmpty()) {
+            throw new EgonColaMybatisPlusConfigurationException("URL_EXPOSURE_CONTROL_PRIMARY_REQUIRED");
+        }
+        List<String> shardGroups = List.copyOf(firstControl.shardGroups());
+        if (!allPrimaries.containsAll(shardGroups)) {
+            throw new EgonColaMybatisPlusConfigurationException("URL_EXPOSURE_CONTROL_ROUTE_MISMATCH");
+        }
+        List<String> nonShardPrimaries = allPrimaries.stream().filter(name -> !shardGroups.contains(name)).toList();
+        if (nonShardPrimaries.size() != 1) {
+            throw new EgonColaMybatisPlusConfigurationException("URL_EXPOSURE_CONTROL_PRIMARY_REQUIRED");
+        }
+        int tablesPerGroup = firstControl.tablesPerGroup() != null ? firstControl.tablesPerGroup() : 1;
+        return new ResolvedControlTopology(nonShardPrimaries.getFirst(), shardGroups, tablesPerGroup, true);
+    }
+
+    private record ResolvedControlTopology(String controlPrimary, List<String> shardGroups, int tablesPerGroup, boolean multiPrimary) {
     }
 
     private static EgonColaPhysicalTargetBO singleNode(EgonColaRoutingProfileBO profile) {

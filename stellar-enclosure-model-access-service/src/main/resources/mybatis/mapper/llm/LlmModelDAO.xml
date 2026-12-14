@@ -23,6 +23,8 @@
     <resultMap id="LlmModelResultMap" type="top.egon.cola.component.yuheng.llm.proxy.domain.po.LlmModelPO">
         <id column="id" property="id"/>
         <result column="tenant_id" property="tenantId"/>
+        <result column="org_id" property="orgId"/>
+        <result column="dept_id" property="deptId"/>
         <result column="create_user_id" property="createUserId"/>
         <result column="create_time" property="createTime" jdbcType="TIMESTAMP"/>
         <result column="update_user_id" property="updateUserId"/>
@@ -42,7 +44,7 @@
         <result column="cache_policy" property="cachePolicy"/>
         <result column="revision" property="revision"/>
     </resultMap>
-    <sql id="columns">id, tenant_id, create_user_id, create_time, update_user_id, update_time, deleted_at, version, model_key, name, kind, protocols, enabled, dimensions, embedding_space_id, allowed_subjects, routes, routing_mode, cache_policy, revision</sql>
+    <sql id="columns">id, tenant_id, org_id, dept_id, create_user_id, create_time, update_user_id, update_time, deleted_at, version, model_key, name, kind, protocols, enabled, dimensions, embedding_space_id, allowed_subjects, routes, routing_mode, cache_policy, revision</sql>
     <select id="selectActiveById" resultMap="LlmModelResultMap">
         SELECT <include refid="columns"/> FROM gateway_llm_model WHERE id = #{id} AND deleted_at IS NULL
     </select>

@@ -69,6 +69,7 @@ class YuhengAiConformanceTest {
 
     private static final String URL_EXPOSURE_SCRIPT_NAME = "20261117_003_yuheng_url_exposure.sql";
     private static final String OUTBOX_SCHEMA_SCRIPT_NAME = "20261117_004_yuheng_exposure_outbox.sql";
+    private static final String MULTISHARD_SCHEMA_SCRIPT_NAME = "20261214_001_yuheng_multishard_tables.sql";
 
     /** 中文说明：42 张逻辑表全部单分片落位 / every one of the 42 logical tables lands on one shard. */
     private static final int DECLARED_TABLE_COUNT = 42;
@@ -118,9 +119,9 @@ class YuhengAiConformanceTest {
         List<Map<String, String>> scripts = readManifestScripts();
 
         assertThat(sqlNames(ADMIN_RESOURCES.resolve("db/egon-mp")))
-                .as("the managed family ships only the baseline, pinned AI cache, URL exposure ledger and Outbox boundary")
-                .containsExactlyInAnyOrder(MANAGED_SCRIPT_NAME, LLM_CACHE_SCRIPT_NAME, URL_EXPOSURE_SCRIPT_NAME, OUTBOX_SCHEMA_SCRIPT_NAME);
-        assertThat(scripts).hasSize(4);
+                .as("the managed family ships only the baseline, pinned AI cache, URL exposure ledger, Outbox boundary and multishard expansion")
+                .containsExactlyInAnyOrder(MANAGED_SCRIPT_NAME, LLM_CACHE_SCRIPT_NAME, URL_EXPOSURE_SCRIPT_NAME, OUTBOX_SCHEMA_SCRIPT_NAME, MULTISHARD_SCHEMA_SCRIPT_NAME);
+        assertThat(scripts).hasSize(5);
         assertThat(scripts.get(0)).containsOnly(entry("version", SCHEMA_VERSION), entry("path", MANAGED_SCRIPT),
                 entry("sha256", "22dc8ec627ee6e0eaabb1c8ecad55f80798a5d061abcc96a964966bf74de493e"));
         assertThat(scripts.get(1)).containsOnly(entry("version", "20261116_002"),
@@ -131,6 +132,8 @@ class YuhengAiConformanceTest {
                 entry("sha256", "2d71e8c91db6f6d058bfc797532fe4a0866f7b1dd9f2e5daaf73f8b9d74eb17b"));
         assertThat(scripts.get(3)).contains(entry("version", "20261117_004"),
                 entry("path", "db/egon-mp/" + OUTBOX_SCHEMA_SCRIPT_NAME));
+        assertThat(scripts.get(4)).contains(entry("version", "20261214_001"),
+                entry("path", "db/egon-mp/" + MULTISHARD_SCHEMA_SCRIPT_NAME));
         for (Map<String, String> entryMap : scripts) {
             assertThat(DigestUtils.sha256Hex(Files.readAllBytes(ADMIN_RESOURCES.resolve(entryMap.get("path")))))
                     .as("the manifest checksum is computed from the final SQL bytes, never guessed")
@@ -439,7 +442,7 @@ class YuhengAiConformanceTest {
     private List<Map<String, String>> readManifestScripts() throws IOException {
         String json = Files.readString(ADMIN_RESOURCES.resolve(MANIFEST), StandardCharsets.UTF_8);
         assertThat(json).as("the managed family stays the web family").contains("\"family\"");
-        assertThat(countOccurrences(json, "\"path\"")).as("managed script count").isEqualTo(4);
+        assertThat(countOccurrences(json, "\"path\"")).as("managed script count").isEqualTo(5);
         List<Map<String, String>> entries = new ArrayList<>();
         Matcher versionMatcher = Pattern.compile("\"version\"\\s*:\\s*\"([^\"]*)\"").matcher(json);
         Matcher pathMatcher = Pattern.compile("\"path\"\\s*:\\s*\"([^\"]*)\"").matcher(json);
@@ -451,7 +454,7 @@ class YuhengAiConformanceTest {
             entry.put("sha256", shaMatcher.group(1));
             entries.add(entry);
         }
-        assertThat(entries).hasSize(4);
+        assertThat(entries).hasSize(5);
         assertThat(json.substring(json.indexOf("\"family\""))).as("family is web").contains("web");
         return entries;
     }

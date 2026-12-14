@@ -112,6 +112,47 @@ class GatewayManagedDdlReplicaReplayTest {
     }
 
     @Test
+    void supportsDedicatedSingleControlPrimaryWithMultiShardBusinessAndOutboxTables() throws Exception {
+        Map<String, TableProperties> tables = new LinkedHashMap<>();
+        var sharded = new TableProperties("STANDARD_TENANT_ID", null, "tenant_id", null, null,
+                "public", List.of("yuheng_0", "yuheng_1"), 4, null, null, null);
+        CONTROL_TABLES.forEach(table -> tables.put(table, sharded));
+        var topology = EgonColaShardingProperties.builder()
+                .mode(EgonColaShardingProperties.ModeEnum.SHARDING)
+                .configStyle(EgonColaShardingProperties.ConfigStyleEnum.STRATEGY)
+                .transactionDefaultType("LOCAL")
+                .dataSources(List.of(
+                        source("yuheng_single", "yuheng_single", EgonColaShardingProperties.DataSourceRoleEnum.PRIMARY),
+                        source("yuheng_0", "yuheng_0", EgonColaShardingProperties.DataSourceRoleEnum.PRIMARY),
+                        source("yuheng_1", "yuheng_1", EgonColaShardingProperties.DataSourceRoleEnum.PRIMARY)))
+                .tables(tables)
+                .build();
+
+        GatewayPersistenceConfiguration.prepareExposureOutboxTopology(topology);
+        var materialized = actualTopology(topology);
+        assertThatCode(() -> GatewayPersistenceConfiguration.validateUrlExposureControlTopology(topology, materialized))
+                .doesNotThrowAnyException();
+
+        var exposureNodes = materialized.profiles().get("gateway_url_exposure_t0").actualNodes().values().stream().flatMap(List::stream).toList();
+        assertThat(exposureNodes).singleElement().satisfies(node -> {
+            assertThat(node.group()).isEqualTo("yuheng_single");
+            assertThat(node.table()).isEqualTo("gateway_url_exposure_t0");
+        });
+        var groupNodes = materialized.profiles().get("gateway_group").actualNodes().values().stream().flatMap(List::stream).toList();
+        assertThat(groupNodes).hasSize(8);
+        assertThat(groupNodes.get(0).group()).isEqualTo("yuheng_0");
+        assertThat(groupNodes.get(0).table()).isEqualTo("gateway_group_t0");
+        assertThat(groupNodes.get(7).group()).isEqualTo("yuheng_1");
+        assertThat(groupNodes.get(7).table()).isEqualTo("gateway_group_t7");
+
+        var outboxNodes = materialized.profiles().get("egon_cola_outbox_message").actualNodes().values().stream().flatMap(List::stream).toList();
+        assertThat(outboxNodes).hasSize(8);
+        assertThat(outboxNodes.get(0).schema()).isEqualTo("egon_outbox");
+        assertThat(outboxNodes.get(0).table()).isEqualTo("egon_cola_outbox_message_t0");
+        assertThat(outboxNodes.get(7).table()).isEqualTo("egon_cola_outbox_message_t7");
+    }
+
+    @Test
     void rejectsMultiplePrimariesAndUnprovenNativeXaOrAliasTopologiesBeforeDdl() {
         List<EgonColaShardingProperties> unsupported = List.of(
                 properties().setDataSources(List.of(primary(), source("other", "other", EgonColaShardingProperties.DataSourceRoleEnum.PRIMARY))),

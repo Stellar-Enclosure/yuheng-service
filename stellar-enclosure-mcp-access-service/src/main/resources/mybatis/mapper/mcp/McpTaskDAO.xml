@@ -13,6 +13,8 @@
     <resultMap id="McpTaskResultMap" type="top.egon.cola.component.yuheng.mcp.engine.mcp.domain.po.McpTaskRecordPO">
         <id column="id" property="id"/>
         <result column="tenant_id" property="tenantId"/>
+        <result column="org_id" property="orgId"/>
+        <result column="dept_id" property="deptId"/>
         <result column="create_user_id" property="createUserId"/>
         <result column="create_time" property="createTime" jdbcType="TIMESTAMP"/>
         <result column="update_user_id" property="updateUserId"/>
@@ -39,7 +41,7 @@
         <result column="task_key" property="taskKey"/>
         <result column="subject_tenant_id" property="subjectTenantId"/>
     </resultMap>
-    <sql id="columns">id, tenant_id, create_user_id, create_time, update_user_id, update_time, deleted_at, version, principal_fingerprint, subject_id, client_id, server_code, tool_name, request_digest, state, input_payload, result_payload, error_payload, worker_owner, lease_until, execution_deadline, expires_at, attempt_count, max_attempts, revision, task_key, subject_tenant_id</sql>
+    <sql id="columns">id, tenant_id, org_id, dept_id, create_user_id, create_time, update_user_id, update_time, deleted_at, version, principal_fingerprint, subject_id, client_id, server_code, tool_name, request_digest, state, input_payload, result_payload, error_payload, worker_owner, lease_until, execution_deadline, expires_at, attempt_count, max_attempts, revision, task_key, subject_tenant_id</sql>
     <select id="selectActiveById" resultMap="McpTaskResultMap">
         SELECT <include refid="columns"/> FROM gateway_mcp_task_instance WHERE id = #{id} AND deleted_at IS NULL
     </select>

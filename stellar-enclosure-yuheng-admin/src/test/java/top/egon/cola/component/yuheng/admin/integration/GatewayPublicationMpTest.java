@@ -2727,6 +2727,8 @@ class GatewayPublicationMpTest {
         return GatewayOpenApiSnapshotRecordPO.builder()
                 .id(SNAPSHOT_ID)
                 .tenantId(tenantId)
+                .orgId(0L)
+                .deptId(0L)
                 .applicationId(APPLICATION_ID)
                 .definitionSetId(definitionSetId)
                 .buildId(BUILD_ID)
@@ -2772,6 +2774,8 @@ class GatewayPublicationMpTest {
         return GatewayOpenApiSyncRecordPO.builder()
                 .id(id)
                 .tenantId(TRUSTED_TENANT)
+                .orgId(0L)
+                .deptId(0L)
                 .applicationId(APPLICATION_ID)
                 .buildId(BUILD_ID)
                 .artifactVersion(ARTIFACT)
@@ -2924,6 +2928,8 @@ class GatewayPublicationMpTest {
             long version) {
         return GatewayReleaseRecordPO.builder()
                 .id(id)
+                .orgId(0L)
+                .deptId(0L)
                 .gatewayGroupId(GATEWAY_GROUP_ID)
                 .draftRevision(12L)
                 .status(status.name())
@@ -2951,6 +2957,8 @@ class GatewayPublicationMpTest {
     private static GatewayReleaseContentPO releaseContent(long releaseId) {
         return GatewayReleaseContentPO.builder()
                 .id(releaseId)
+                .orgId(0L)
+                .deptId(0L)
                 .releaseId(releaseId)
                 .ruleContentSha256(RULE_SHA)
                 .artifactSha256(ARTIFACT_SHA)
@@ -2985,6 +2993,8 @@ class GatewayPublicationMpTest {
             long version) {
         return GatewayReleaseAttemptRecordPO.builder()
                 .id(id)
+                .orgId(0L)
+                .deptId(0L)
                 .releaseId(RELEASE_ID)
                 .attemptNo(attemptNo)
                 .status(status)
@@ -3020,6 +3030,8 @@ class GatewayPublicationMpTest {
             long version) {
         return GatewayReleaseTargetRecordPO.builder()
                 .id(id)
+                .orgId(0L)
+                .deptId(0L)
                 .releaseId(RELEASE_ID)
                 .attemptNo((long) attemptNo)
                 .instanceId("instance-" + id)
@@ -3076,6 +3088,8 @@ class GatewayPublicationMpTest {
             GatewayPublicationStatusEnum status) {
         return GatewayReleasePublicationRecordPO.builder()
                 .id(id)
+                .orgId(0L)
+                .deptId(0L)
                 .releaseId(RELEASE_ID)
                 .attemptNo(1L)
                 .phaseOrder(0)
@@ -3119,6 +3133,8 @@ class GatewayPublicationMpTest {
             String changeId) {
         return GatewayReleasePublicationRecordPO.builder()
                 .id(id)
+                .orgId(0L)
+                .deptId(0L)
                 .releaseId(releaseId)
                 .attemptNo(1L)
                 .phaseOrder(phaseOrder)
@@ -3153,6 +3169,8 @@ class GatewayPublicationMpTest {
     private static GatewayDraftRecordPO draftRow(long id, String basedOnReleaseId) {
         return GatewayDraftRecordPO.builder()
                 .id(id)
+                .orgId(0L)
+                .deptId(0L)
                 .gatewayGroupId(GATEWAY_GROUP_ID)
                 .revision(3L)
                 .basedOnReleaseId(basedOnReleaseId)
