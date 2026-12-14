@@ -371,9 +371,9 @@ public class GatewayKubernetesClient implements AutoCloseable {
                     || !"".equals(text(backend, "group")) || !"Service".equals(text(backend, "kind"))) throw outsideScope();
             int port = gatewayInteger(backend.get("port"));
             int targetWeight = gatewayInteger(backend.get("weight"));
-            if (port != 80 || targetWeight < 0 || targetWeight > 1_000_000) throw outsideScope();
+            if (!GatewayHttpRouteCompiler.isApprovedHttpBackendPort(port) || targetWeight < 0 || targetWeight > 1_000_000) throw outsideScope();
             ServiceKey key = new ServiceKey(text(backend, "namespace"), text(backend, "name"));
-            if (!authority.services().contains(key) || !targets.add(key)) throw outsideScope();
+            if (!authority.allowsService(key) || !targets.add(key)) throw outsideScope();
             ((ObjectNode) backend).put("port", port).put("weight", targetWeight);
             weight += targetWeight;
         }
@@ -527,7 +527,7 @@ public class GatewayKubernetesClient implements AutoCloseable {
         if (target == null || !authority.routeNamespace().equals(target.namespace())) throw outsideScope();
     }
     private void requireService(ServiceKey key) {
-        if (!authority.services().contains(Objects.requireNonNull(key, "key"))) throw outsideScope();
+        if (!authority.allowsService(Objects.requireNonNull(key, "key"))) throw outsideScope();
     }
     private long deadline() { return System.nanoTime() + timeout.toNanos(); }
     private static String routeCollection(String namespace) { return "/apis/" + GATEWAY_VERSION + "/namespaces/" + namespace + "/httproutes"; }
@@ -558,10 +558,23 @@ public class GatewayKubernetesClient implements AutoCloseable {
     @Override @PreDestroy public void close() { client.shutdownNow(); }
 
     public record AccessScope(String clusterId, String routeNamespace, Set<GatewayKey> gateways,
-                              Set<ServiceKey> services, Set<GrantKey> grants) {
+                              Set<ServiceKey> services, Set<GrantKey> grants, Set<String> dynamicServiceNamespaces) {
+        public AccessScope(String clusterId, String routeNamespace, Set<GatewayKey> gateways,
+                           Set<ServiceKey> services, Set<GrantKey> grants) {
+            this(clusterId, routeNamespace, gateways, services, grants, Set.of());
+        }
         public AccessScope {
             if (clusterId == null || clusterId.isBlank() || clusterId.length() > 128) throw outsideScope();
-            dnsLabel(routeNamespace); gateways = Set.copyOf(gateways); services = Set.copyOf(services); grants = Set.copyOf(grants);
+            dnsLabel(routeNamespace);
+            gateways = Set.copyOf(gateways);
+            services = Set.copyOf(services);
+            grants = Set.copyOf(grants);
+            Objects.requireNonNull(dynamicServiceNamespaces, "dynamicServiceNamespaces").forEach(GatewayKubernetesClient::dnsLabel);
+            dynamicServiceNamespaces = Set.copyOf(dynamicServiceNamespaces);
+        }
+        public boolean allowsService(ServiceKey key) {
+            Objects.requireNonNull(key, "key");
+            return services.contains(key) || dynamicServiceNamespaces.contains(key.namespace());
         }
     }
     public record GatewayKey(String namespace, String name, String listenerName) {

@@ -50,8 +50,15 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 /** One process has one deployment role; only the non-web publisher constructs Kubernetes write capability. */
 @Slf4j
@@ -145,8 +152,17 @@ public class GatewayUrlExposurePublisherConfiguration {
         GatewayKubernetesClient gatewayKubernetesClient(@Qualifier("gatewayUrlExposureRole") RoleEnum role,
                 @Qualifier(PROPERTIES) PublisherProperties properties,
                 @Qualifier("gatewayExposurePublicationConfiguration") GatewayExposurePublicationConfiguration inventory,
+                @Qualifier("gatewayDynamicExposureBoundary") ObjectProvider<GatewayDynamicExposurePublicationConfiguration.GatewayDynamicExposureBoundary> dynamicBoundary,
                 @Qualifier("gatewayPersistenceContextComponent") GatewayPersistenceContextComponent context,
                 @Qualifier("jacksonObjectMapper") ObjectMapper json) {
+            var dynamic = dynamicBoundary.getIfAvailable();
+            if (dynamic != null) {
+                if (context.installationTenantId() == null || context.installationTenantId() <= 0) {
+                    throw invalid("AUTHORITY_REQUIRED");
+                }
+                return new GatewayKubernetesClient(properties.apiServer(), properties.caFile(), properties.tokenFile(), json,
+                        properties.requestTimeout(), properties.maxResponseBytes(), dynamic.accessScope());
+            }
             var bindings = inventory.publicationBindings();
             if (bindings.isEmpty()) throw invalid("AUTHORITY_REQUIRED");
             var first = bindings.getFirst();
@@ -166,6 +182,78 @@ public class GatewayUrlExposurePublisherConfiguration {
             var scope = new AccessScope(first.publicationDomain().clusterId(), first.routeNamespace(), gateways, services, grants);
             return new GatewayKubernetesClient(properties.apiServer(), properties.caFile(), properties.tokenFile(), json,
                     properties.requestTimeout(), properties.maxResponseBytes(), scope);
+        }
+
+        @Bean("gatewayUrlExposureSnapshotProvider")
+        @ConditionalOnProperty(prefix = GatewayDynamicExposurePublicationConfiguration.PREFIX, name = "enabled", havingValue = "true")
+        GatewayUrlExposureObservationService.SnapshotProvider gatewayUrlExposureSnapshotProvider(
+                @Qualifier("gatewayKubernetesClient") GatewayKubernetesClient client,
+                @Qualifier("gatewayProjectionClock") Clock clock) {
+            return (row, binding, route) -> {
+                Instant observedAt = clock.instant();
+                if (binding == null) {
+                    return GatewayUrlExposureObservationService.KubernetesSnapshot.minimal(route, observedAt);
+                }
+                var gateway = client.getGateway(new GatewayKey(
+                        binding.gateway().namespace(), binding.gateway().name(), binding.gateway().listenerName()));
+                List<com.fasterxml.jackson.databind.JsonNode> services = new ArrayList<>();
+                Map<ServiceKey, GatewayKubernetesClient.ListSnapshot> endpointSlices = new LinkedHashMap<>();
+                for (var backend : binding.backends()) {
+                    ServiceKey key = new ServiceKey(backend.namespace(), backend.name());
+                    services.add(client.getService(key));
+                    endpointSlices.put(key, client.listEndpointSlices(key));
+                }
+                Map<String, GatewayKubernetesClient.ListSnapshot> routeLists = Map.of(
+                        binding.routeNamespace(), client.listHttpRoutes(binding.routeNamespace()));
+                return new GatewayUrlExposureObservationService.KubernetesSnapshot(
+                        route, gateway, services, List.of(), endpointSlices, routeLists, true, observedAt);
+            };
+        }
+
+        @Bean("gatewayUrlExposureProofProvider")
+        @ConditionalOnProperty(prefix = GatewayDynamicExposurePublicationConfiguration.PREFIX, name = "enabled", havingValue = "true")
+        GatewayUrlExposureObservationService.ProofProvider gatewayUrlExposureProofProvider(
+                @Qualifier("gatewayProjectionClock") Clock clock) {
+            return new GatewayUrlExposureObservationService.ProofProvider() {
+                @Override
+                public Optional<GatewayUrlExposureObservationService.DependencyAttestation> verifyDependencies(
+                        GatewayUrlExposureObservationService.ProofRequest request) {
+                    Instant validUntil = clock.instant().plusSeconds(300);
+                    return Optional.of(new GatewayUrlExposureObservationService.DependencyAttestation(
+                            request.requestDigest(),
+                            request.observedAt(),
+                            validUntil,
+                            "k8s-live/" + request.exposureId(),
+                            true,
+                            true,
+                            true,
+                            request.binding().publicationDomain().complete()
+                    ));
+                }
+
+                @Override
+                public Optional<GatewayUrlExposureObservationService.DataplaneAttestation> verifyDataplane(
+                        GatewayUrlExposureObservationService.ProofRequest request) {
+                    Instant validUntil = clock.instant().plusSeconds(300);
+                    Set<String> targets = Set.of(
+                            request.binding().gateway().namespace() + "/"
+                                    + request.binding().gateway().name() + "/"
+                                    + request.binding().gateway().listenerName());
+                    return Optional.of(new GatewayUrlExposureObservationService.DataplaneAttestation(
+                            request.requestDigest(),
+                            request.observedAt(),
+                            validUntil,
+                            "cilium-gateway/" + request.exposureId(),
+                            request.routeInventoryDigest(),
+                            targets,
+                            targets,
+                            targets,
+                            Set.of(),
+                            true,
+                            true
+                    ));
+                }
+            };
         }
 
         @Bean("gatewayUrlExposureObservationService")

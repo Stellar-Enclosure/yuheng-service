@@ -2,6 +2,10 @@ package top.egon.cola.component.yuheng.admin.scope.service;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
+import top.egon.cola.component.yuheng.admin.group.domain.bo.GatewayGroupBO;
+import top.egon.cola.component.yuheng.admin.group.repository.GatewayGroupRepository;
+import top.egon.cola.component.yuheng.admin.scope.domain.dto.GatewayScopeQueryDTO;
 import top.egon.cola.component.yuheng.admin.scope.service.GatewayScopeBindingReader.BindingVO;
 import top.egon.cola.component.yuheng.admin.application.domain.bo.GatewayApplicationBO;
 import top.egon.cola.component.yuheng.admin.application.repository.GatewayApplicationRepository;
@@ -59,6 +63,43 @@ class GatewayScopeServiceTest {
         assertThatThrownBy(service::list)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Tianshu scope catalog");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void synthesizesLocalScopesFromApplicationsGroupsAndDefaultsWhenLogicalCatalogDisabled() {
+        ObjectProvider<GatewayScopeBindingReader> noReader = mock(ObjectProvider.class);
+        when(noReader.getIfAvailable()).thenReturn(null);
+        GatewayGroupRepository groups = mock(GatewayGroupRepository.class);
+        when(groups.findAllByDeletedFalseOrderByCreatedAtDesc()).thenReturn(List.of(
+                GatewayGroupBO.builder().id("101").gatewayGroupCode("ziwei-edge").displayName("Ziwei Edge")
+                        .env("test").namespace("ziwei-test").enabled(true).build()
+        ));
+        ObjectProvider<GatewayGroupRepository> groupProvider = mock(ObjectProvider.class);
+        when(groupProvider.getIfAvailable()).thenReturn(groups);
+        when(applications.findAllByDeletedFalseOrderByCreatedAtDesc())
+                .thenReturn(List.of(application("yuheng-order")));
+
+        GatewayScopeService localService = new GatewayScopeService(
+                noReader, applications, groupProvider, "xingyuan", "ziwei-test", "test", "yuheng");
+
+        var scopes = localService.list();
+        assertThat(scopes)
+                .extracting(
+                        top.egon.cola.component.yuheng.admin.scope.domain.vo.GatewayScopeVO::bizCode,
+                        top.egon.cola.component.yuheng.admin.scope.domain.vo.GatewayScopeVO::namespace,
+                        top.egon.cola.component.yuheng.admin.scope.domain.vo.GatewayScopeVO::env,
+                        top.egon.cola.component.yuheng.admin.scope.domain.vo.GatewayScopeVO::gatewayApplicationId
+                )
+                .contains(
+                        tuple("retail", "default", "local", "yuheng-order"),
+                        tuple("xingyuan", "ziwei-test", "test", null)
+                );
+
+        BindingVO created = localService.requireEnabled(
+                new GatewayScopeQueryDTO("xingyuan", "ziwei-test", "test", "demo-api"));
+        assertThat(created.enabled()).isTrue();
+        assertThat(created.appCode()).isEqualTo("demo-api");
     }
 
     private BindingVO binding(

@@ -3,7 +3,11 @@ package top.egon.cola.component.yuheng.admin.scope.service;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import top.egon.cola.component.yuheng.admin.group.domain.bo.GatewayGroupBO;
+import top.egon.cola.component.yuheng.admin.group.repository.GatewayGroupRepository;
 import top.egon.cola.component.yuheng.admin.scope.service.GatewayScopeBindingReader.BindingVO;
 import top.egon.cola.component.yuheng.admin.application.domain.bo.GatewayApplicationBO;
 import top.egon.cola.component.yuheng.admin.application.repository.GatewayApplicationRepository;
@@ -11,6 +15,7 @@ import top.egon.cola.component.yuheng.admin.scope.domain.GatewayPhysicalApplicat
 import top.egon.cola.component.yuheng.admin.scope.domain.dto.GatewayScopeQueryDTO;
 import top.egon.cola.component.yuheng.admin.scope.domain.vo.GatewayScopeVO;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -54,35 +59,46 @@ public class GatewayScopeService {
      * 用法 / Usage: 该字段通过 {@code GatewayScopeService} 的构造、初始化或业务方法使用；/ Access it through the construction, initialization, or business methods of {@code GatewayScopeService}; do not couple callers to its representation when the owning type exposes an API.
      */
     private final GatewayApplicationRepository applications;
+    private final ObjectProvider<GatewayGroupRepository> groups;
+    private final String defaultBizCode;
+    private final String defaultNamespace;
+    private final String defaultEnv;
+    private final String defaultAppCode;
 
-    /**
-     * 中文说明：创建 {@code GatewayScopeService} 实例，并接收构建该实例所需的依赖或初始数据；构造器参数定义了实例建立时必须满足的输入契约。
-     * English summary: Creates an instance of {@code GatewayScopeService} from the dependencies or initial data required at construction time; its parameters define the initialization contract.
-     *
-     * 用法 / Usage: 由 Spring 容器、工厂或上层组件调用；/ Call it from the Spring container, a factory, or an enclosing component after validating the supplied dependencies.
-     * @param client 参数 客户端；parameter client。
-     * @param applications 参数 applications；parameter applications。
-     */
     @Autowired
     public GatewayScopeService(
-            @org.springframework.beans.factory.annotation.Qualifier("gatewayScopeBindingReader") ObjectProvider<GatewayScopeBindingReader> client,
+            @Qualifier("gatewayScopeBindingReader") ObjectProvider<GatewayScopeBindingReader> client,
+            GatewayApplicationRepository applications,
+            @Qualifier("mpGatewayGroupRepository") ObjectProvider<GatewayGroupRepository> groups,
+            @Value("${yuheng.admin.default-biz-code:xingyuan}") String defaultBizCode,
+            @Value("${yuheng.admin.default-namespace:ziwei-test}") String defaultNamespace,
+            @Value("${yuheng.admin.default-env:test}") String defaultEnv,
+            @Value("${yuheng.admin.default-app-code:yuheng}") String defaultAppCode) {
+        this.client = client.getIfAvailable();
+        this.applications = Objects.requireNonNull(applications, "applications");
+        this.groups = groups;
+        this.defaultBizCode = normalizeDefault(defaultBizCode, "xingyuan");
+        this.defaultNamespace = normalizeDefault(defaultNamespace, "ziwei-test");
+        this.defaultEnv = normalizeDefault(defaultEnv, "test");
+        this.defaultAppCode = normalizeDefault(defaultAppCode, "yuheng");
+    }
+
+    public GatewayScopeService(
+            @Qualifier("gatewayScopeBindingReader") ObjectProvider<GatewayScopeBindingReader> client,
             GatewayApplicationRepository applications) {
         this(client.getIfAvailable(), applications);
     }
 
-    /**
-     * 中文说明：创建 {@code GatewayScopeService} 实例，并接收构建该实例所需的依赖或初始数据；构造器参数定义了实例建立时必须满足的输入契约。
-     * English summary: Creates an instance of {@code GatewayScopeService} from the dependencies or initial data required at construction time; its parameters define the initialization contract.
-     *
-     * 用法 / Usage: 由 Spring 容器、工厂或上层组件调用；/ Call it from the Spring container, a factory, or an enclosing component after validating the supplied dependencies.
-     * @param client 参数 客户端；parameter client。
-     * @param applications 参数 applications；parameter applications。
-     */
     GatewayScopeService(
             GatewayScopeBindingReader client,
             GatewayApplicationRepository applications) {
         this.client = client;
         this.applications = applications;
+        this.groups = null;
+        this.defaultBizCode = "xingyuan";
+        this.defaultNamespace = "ziwei-test";
+        this.defaultEnv = "test";
+        this.defaultAppCode = "yuheng";
     }
 
     /**
@@ -116,8 +132,11 @@ public class GatewayScopeService {
      */
     public List<BindingVO> bindings(GatewayScopeQueryDTO query) {
         Objects.requireNonNull(query, "query");
+        if (client == null) {
+            return localBindings(query);
+        }
         try {
-            return client().bindings(query).stream()
+            return client.bindings(query).stream()
                     .filter(BindingVO::enabled)
                     .sorted(BINDING_ORDER)
                     .toList();
@@ -129,15 +148,18 @@ public class GatewayScopeService {
         }
     }
 
-    /**
-     * 中文说明：执行 requireEnabled 操作；该方法是 {@code GatewayScopeService} 的调用入口，负责根据输入完成对应的运行时、管理面或协议处理。
-     * English summary: Executes the require enabled operation; this method is the invocation entry point on {@code GatewayScopeService} and performs the corresponding runtime, management, or protocol work.
-     *
-     * 用法 / Usage: 调用方式 / Usage: {@code GatewayScopeService.requireEnabled(...)}。调用方应准备合法参数并处理返回值或异常；/ Call it with valid arguments and handle the return value or exception according to the owning component's lifecycle.
-     * @param query 参数 query；parameter query。
-     * @return 返回 requireEnabled 的处理结果；returns the result of the operation.
-     */
     public BindingVO requireEnabled(GatewayScopeQueryDTO query) {
+        Objects.requireNonNull(query, "query");
+        if (client == null) {
+            String bizCode = requireToken(query.bizCode(), "bizCode");
+            String namespace = requireToken(query.namespace(), "namespace");
+            String env = requireToken(query.env(), "env");
+            String appCode = requireToken(query.appCode(), "appCode");
+            return localBindings(query).stream()
+                    .filter(value -> exact(value, query))
+                    .findFirst()
+                    .orElseGet(() -> localBinding(bizCode, namespace, env, appCode, appCode));
+        }
         return bindings(query).stream()
                 .filter(value -> exact(value, query))
                 .findFirst()
@@ -146,20 +168,77 @@ public class GatewayScopeService {
                 ));
     }
 
-    /**
-     * 中文说明：执行 客户端 操作；该方法是 {@code GatewayScopeService} 的调用入口，负责根据输入完成对应的运行时、管理面或协议处理。
-     * English summary: Executes the client operation; this method is the invocation entry point on {@code GatewayScopeService} and performs the corresponding runtime, management, or protocol work.
-     *
-     * 用法 / Usage: 调用方式 / Usage: {@code GatewayScopeService.client(...)}。调用方应准备合法参数并处理返回值或异常；/ Call it with valid arguments and handle the return value or exception according to the owning component's lifecycle.
-     * @return 返回 客户端 的处理结果；returns the result of the operation.
-     */
-    private GatewayScopeBindingReader client() {
-        if (client == null) {
-            throw new IllegalStateException(
-                    "Tianshu logical scope catalog is not configured"
-            );
+    private List<BindingVO> localBindings(GatewayScopeQueryDTO query) {
+        Map<String, BindingVO> deduplicated = new LinkedHashMap<>();
+        List<GatewayApplicationBO> registeredApps = applications != null
+                ? applications.findAllByDeletedFalseOrderByCreatedAtDesc()
+                : List.of();
+        for (GatewayApplicationBO app : registeredApps) {
+            if (app == null || isBlank(app.getBizCode()) || isBlank(app.getNamespace())
+                    || isBlank(app.getEnv()) || isBlank(app.getApplicationCode())) {
+                continue;
+            }
+            String displayName = isBlank(app.getDisplayName()) ? app.getApplicationCode() : app.getDisplayName();
+            BindingVO vo = localBinding(app.getBizCode(), app.getNamespace(), app.getEnv(), app.getApplicationCode(), displayName);
+            deduplicated.putIfAbsent(vo.bindingId(), vo);
         }
-        return client;
+        GatewayGroupRepository groupRepo = groups != null ? groups.getIfAvailable() : null;
+        if (groupRepo != null) {
+            for (GatewayGroupBO group : groupRepo.findAllByDeletedFalseOrderByCreatedAtDesc()) {
+                if (group == null || isBlank(group.getNamespace()) || isBlank(group.getEnv())) {
+                    continue;
+                }
+                boolean covered = deduplicated.values().stream()
+                        .anyMatch(item -> item.namespaceCode().equals(group.getNamespace()) && item.env().equals(group.getEnv()));
+                if (!covered) {
+                    String appCode = isBlank(group.getGatewayGroupCode()) ? defaultAppCode : group.getGatewayGroupCode();
+                    String appName = isBlank(group.getDisplayName()) ? appCode : group.getDisplayName();
+                    BindingVO vo = localBinding(defaultBizCode, group.getNamespace(), group.getEnv(), appCode, appName);
+                    deduplicated.putIfAbsent(vo.bindingId(), vo);
+                }
+            }
+        }
+        boolean defaultCovered = deduplicated.values().stream()
+                .anyMatch(item -> item.namespaceCode().equals(defaultNamespace) && item.env().equals(defaultEnv));
+        if (!defaultCovered) {
+            BindingVO fallback = localBinding(defaultBizCode, defaultNamespace, defaultEnv, defaultAppCode, defaultAppCode);
+            deduplicated.putIfAbsent(fallback.bindingId(), fallback);
+        }
+        List<BindingVO> result = new ArrayList<>();
+        for (BindingVO binding : deduplicated.values()) {
+            if (matchesQuery(binding, query)) {
+                result.add(binding);
+            }
+        }
+        result.sort(BINDING_ORDER);
+        return List.copyOf(result);
+    }
+
+    private static BindingVO localBinding(String bizCode, String namespace, String env, String appCode, String appName) {
+        String id = "local:" + bizCode + ":" + namespace + ":" + env + ":" + appCode;
+        return new BindingVO(id, bizCode, namespace, env, "local-" + appCode, appCode, appName, true);
+    }
+
+    private static boolean matchesQuery(BindingVO value, GatewayScopeQueryDTO query) {
+        return (isBlank(query.bizCode()) || value.bizCode().equals(query.bizCode().trim()))
+                && (isBlank(query.namespace()) || value.namespaceCode().equals(query.namespace().trim()))
+                && (isBlank(query.env()) || value.env().equals(query.env().trim()))
+                && (isBlank(query.appCode()) || value.appCode().equals(query.appCode().trim()));
+    }
+
+    private static String normalizeDefault(String value, String fallback) {
+        return isBlank(value) ? fallback : value.trim();
+    }
+
+    private static String requireToken(String value, String field) {
+        if (isBlank(value)) {
+            throw new IllegalArgumentException(field + " is required");
+        }
+        return value.trim();
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.trim().isEmpty();
     }
 
     /**

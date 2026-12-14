@@ -268,7 +268,8 @@ public final class GatewayHttpRouteCompiler {
             dnsLabel(backend.namespace(), "backendNamespace"); dnsSubdomain(backend.name(), "backendName");
             bounded(backend.uid(), 128, "backendUid"); bounded(backend.resourceVersion(), 128, "backendResourceVersion");
             digest(backend.endpointSliceDigest(), "endpointSliceDigest");
-            if (backend.port() != 80 || backend.targetPort() != 8080 || backend.weight() < 0 || backend.weight() > 1_000_000
+            if (!isApprovedHttpBackendPort(backend.port()) || !isApprovedHttpBackendTargetPort(backend.targetPort())
+                    || backend.weight() < 0 || backend.weight() > 1_000_000
                     || !"HTTP_1_1".equals(backend.upstreamProtocol()) || !backend.networkAdmissionVerified()
                     || backend.readyEndpointIds().isEmpty() || !serviceUids.add(backend.uid())
                     || !targets.add(backend.namespace() + "/" + backend.name() + ":" + backend.port())) {
@@ -334,6 +335,15 @@ public final class GatewayHttpRouteCompiler {
             result.add(json.valueToTree(reference));
         }
         return result;
+    }
+
+    /** Allows non-TLS HTTP business ports while rejecting TLS (443/8443/18443) and management (9090) ports. */
+    public static boolean isApprovedHttpBackendPort(int port) {
+        return port >= 80 && port <= 65535 && port != 443 && port != 8443 && port != 9090 && port != 18443;
+    }
+
+    public static boolean isApprovedHttpBackendTargetPort(int port) {
+        return isApprovedHttpBackendPort(port);
     }
 
     /** Normalizes the match used by draft diagnostics, duplicate detection and release compilation. */

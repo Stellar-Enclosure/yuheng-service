@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -146,11 +147,13 @@ public class GatewayExposurePublicationConfiguration {
     }
 
     @Bean("gatewayHttpRouteBindingResolver")
+    @ConditionalOnProperty(name = "yuheng.admin.cilium.dynamic.enabled", havingValue = "false", matchIfMissing = true)
     public BindingResolver gatewayHttpRouteBindingResolver() {
         return (owner, group, route, operation) -> Optional.ofNullable(routes.get(new RouteKey(owner, group, route, operation)));
     }
 
     @Bean("gatewayUrlExposurePublicationDomainResolver")
+    @ConditionalOnProperty(name = "yuheng.admin.cilium.dynamic.enabled", havingValue = "false", matchIfMissing = true)
     public PublicationDomainResolver gatewayUrlExposurePublicationDomainResolver() {
         return (cluster, binding) -> domains.get(new DomainBindingKey(cluster, binding));
     }

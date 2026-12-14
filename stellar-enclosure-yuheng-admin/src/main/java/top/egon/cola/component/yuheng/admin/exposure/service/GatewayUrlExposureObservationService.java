@@ -165,6 +165,35 @@ public final class GatewayUrlExposureObservationService {
         Set<String> readyPods = new HashSet<>();
         for (BackendReference expected : binding.backends()) {
             JsonNode service = object(actual.services(), "Service", expected.namespace(), expected.name());
+            boolean dynamicBackend = "dynamic".equals(expected.resourceVersion());
+            if (dynamicBackend) {
+                if (service == null || !"Service".equals(service.path("kind").asText())
+                        || !expected.namespace().equals(service.path("metadata").path("namespace").asText())
+                        || !expected.name().equals(service.path("metadata").path("name").asText())
+                        || !token(service.path("metadata").path("uid").asText(""), 128)
+                        || !token(service.path("metadata").path("resourceVersion").asText(""), 128)
+                        || !"ClusterIP".equals(service.path("spec").path("type").asText("ClusterIP"))
+                        || (!service.path("spec").path("externalIPs").isMissingNode() && !service.path("spec").path("externalIPs").isEmpty())) {
+                    throw fail("BACKEND_SERVICE_CHANGED");
+                }
+                String serviceUid = service.path("metadata").path("uid").asText();
+                JsonNode matchedPort = null;
+                for (JsonNode port : service.path("spec").path("ports")) {
+                    if (port.path("port").asInt(-1) != expected.port()) { continue; }
+                    if (!"TCP".equals(port.path("protocol").asText("TCP")) || !http1(port.path("appProtocol"))
+                            || port.path("nodePort").asInt(0) != 0) { throw fail("BACKEND_PROTOCOL_INVALID"); }
+                    if (matchedPort != null) { throw fail("BACKEND_SERVICE_CHANGED"); }
+                    matchedPort = port;
+                }
+                if (matchedPort == null) { throw fail("BACKEND_SERVICE_CHANGED"); }
+                if (!expected.namespace().equals(binding.routeNamespace())) { throw fail("REFERENCE_GRANT_MISSING"); }
+                ListSnapshot slices = actual.endpointSlices().get(new ServiceKey(expected.namespace(), expected.name()));
+                if (slices == null) { throw fail("ENDPOINT_SLICES_CHANGED"); }
+                Set<String> pods = dynamicReadyPods(expected, serviceUid, matchedPort, slices);
+                if (pods.isEmpty()) { throw fail("READY_ENDPOINTS_CHANGED"); }
+                for (String pod : pods) { if (!readyPods.add(pod)) { throw fail("BACKEND_ENDPOINT_OVERLAP"); } }
+                continue;
+            }
             if (!identity(service, "Service", expected.namespace(), expected.name(), expected.uid(), expected.resourceVersion())
                     || !"ClusterIP".equals(service.path("spec").path("type").asText("ClusterIP"))
                     || !service.path("spec").path("externalIPs").isMissingNode() && !service.path("spec").path("externalIPs").isEmpty()) {
@@ -195,6 +224,57 @@ public final class GatewayUrlExposureObservationService {
 
     /** Canonical sorted full EndpointSlice items; collection RV is an observation cursor, not content. */
     public String endpointSliceDigest(ListSnapshot slices) { return canonical.contentDigest(mapper.valueToTree(sorted(slices.items()))); }
+
+    private static Set<String> dynamicReadyPods(BackendReference service, String liveServiceUid, JsonNode servicePort, ListSnapshot slices) {
+        Set<String> pods = new HashSet<>();
+        if (slices.resourceVersion() == null || slices.resourceVersion().isBlank() || slices.items().isEmpty() || slices.items().size() > 128) {
+            throw fail("ENDPOINT_SLICES_INVALID");
+        }
+        String portName = servicePort.path("name").asText("");
+        JsonNode targetPortNode = servicePort.path("targetPort");
+        Integer integralTargetPort = targetPortNode.isIntegralNumber() ? targetPortNode.intValue() : null;
+        for (JsonNode slice : slices.items()) {
+            if (!"EndpointSlice".equals(slice.path("kind").asText())
+                    || !service.namespace().equals(slice.path("metadata").path("namespace").asText())
+                    || !service.name().equals(slice.path("metadata").path("labels").path("kubernetes.io/service-name").asText())) {
+                throw fail("ENDPOINT_SLICES_INVALID");
+            }
+            boolean owner = false;
+            for (JsonNode reference : slice.path("metadata").path("ownerReferences")) {
+                owner |= "Service".equals(reference.path("kind").asText()) && liveServiceUid.equals(reference.path("uid").asText())
+                        && service.name().equals(reference.path("name").asText());
+            }
+            if (!owner) { throw fail("ENDPOINT_SLICES_INVALID"); }
+            boolean matchedPort = false;
+            for (JsonNode port : slice.path("ports")) {
+                boolean sameName = !portName.isEmpty() && portName.equals(port.path("name").asText(""));
+                boolean sameNumber = integralTargetPort != null && port.path("port").isIntegralNumber()
+                        && port.path("port").intValue() == integralTargetPort;
+                if ((sameName || sameNumber) && "TCP".equals(port.path("protocol").asText("TCP"))
+                        && http1(port.path("appProtocol"))
+                        && port.path("port").isIntegralNumber()
+                        && GatewayHttpRouteCompiler.isApprovedHttpBackendTargetPort(port.path("port").intValue())) {
+                    matchedPort = true;
+                }
+            }
+            if (!matchedPort || !slice.path("endpoints").isArray() || slice.path("endpoints").size() > 1000) {
+                continue;
+            }
+            for (JsonNode endpoint : slice.path("endpoints")) {
+                if (!endpoint.path("conditions").path("ready").isBoolean() || !endpoint.path("conditions").path("ready").booleanValue()
+                        || endpoint.path("conditions").path("terminating").asBoolean(false)) { continue; }
+                JsonNode target = endpoint.path("targetRef");
+                String uid = target.path("uid").asText("");
+                if (!"Pod".equals(target.path("kind").asText())
+                        || !service.namespace().equals(target.path("namespace").asText(service.namespace()))
+                        || !token(uid, 128) || !endpoint.path("addresses").isArray() || endpoint.path("addresses").isEmpty()) {
+                    throw fail("ENDPOINT_SLICES_INVALID");
+                }
+                pods.add(uid);
+            }
+        }
+        return Set.copyOf(pods);
+    }
 
     private static Set<String> readyPods(BackendReference service, ListSnapshot slices) {
         Set<String> pods = new HashSet<>();
@@ -382,9 +462,29 @@ public final class GatewayUrlExposureObservationService {
         JsonNode namespaces = allowed.path("namespaces");
         if ("Same".equals(namespaces.path("from").asText("Same"))) { return row.getRouteNamespace().equals(row.getGatewayNamespace()); }
         JsonNode selector = namespaces.path("selector");
-        return "Selector".equals(namespaces.path("from").asText()) && selector.path("matchLabels").size() == 1
+        if (!"Selector".equals(namespaces.path("from").asText())) { return false; }
+        if (selector.path("matchLabels").size() == 1
                 && row.getRouteNamespace().equals(selector.path("matchLabels").path("kubernetes.io/metadata.name").asText())
-                && (selector.path("matchExpressions").isMissingNode() || selector.path("matchExpressions").isEmpty());
+                && (selector.path("matchExpressions").isMissingNode() || selector.path("matchExpressions").isEmpty())) {
+            return true;
+        }
+        JsonNode expressions = selector.path("matchExpressions");
+        if ((selector.path("matchLabels").isMissingNode() || selector.path("matchLabels").isEmpty())
+                && expressions.isArray() && expressions.size() == 1) {
+            JsonNode expr = expressions.get(0);
+            JsonNode values = expr.path("values");
+            if ("kubernetes.io/metadata.name".equals(expr.path("key").asText())
+                    && "In".equals(expr.path("operator").asText())
+                    && values.isArray() && !values.isEmpty()) {
+                for (JsonNode val : values) {
+                    if (!val.isTextual() || !row.getRouteNamespace().equals(val.asText())) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean exactGrant(JsonNode grant, String sourceNamespace, String service) {
