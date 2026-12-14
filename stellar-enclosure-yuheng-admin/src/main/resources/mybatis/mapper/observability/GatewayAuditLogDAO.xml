@@ -77,9 +77,9 @@
     <sql id="auditFilter">
         EXISTS (SELECT 1 FROM gateway_group gg
                 WHERE gg.env = #{env} AND gg.namespace = #{namespace} AND gg.deleted_at IS NULL
-                  AND (gg.id = a.resource_id
+                  AND (CAST(gg.id AS VARCHAR) = a.resource_id
                        OR gg.id = (SELECT r.gateway_group_id FROM gateway_release r
-                                   WHERE r.id = a.release_id AND r.deleted_at IS NULL)))
+                                   WHERE CAST(r.id AS VARCHAR) = a.release_id AND r.deleted_at IS NULL)))
         <if test="actorId != null and actorId != ''">AND a.actor_id = #{actorId}</if>
         <if test="resourceId != null and resourceId != ''">AND a.resource_id = #{resourceId}</if>
         <if test="traceId != null and traceId != ''">AND a.trace_id = #{traceId}</if>

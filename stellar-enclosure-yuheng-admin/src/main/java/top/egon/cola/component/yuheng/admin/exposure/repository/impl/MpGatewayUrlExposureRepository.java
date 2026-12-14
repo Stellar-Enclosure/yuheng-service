@@ -10,13 +10,18 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.validation.annotation.Validated;
 import top.egon.cola.component.common.mybatis.autoconfigure.EgonColaMybatisPlusProperties;
 import top.egon.cola.component.common.mybatis.business.EgonColaTenantIdProvider;
 import top.egon.cola.component.common.mybatis.model.EgonColaModelValidationGroups;
 import top.egon.cola.component.common.mybatis.model.EgonColaModelValidationUtils;
+import top.egon.cola.component.common.mybatis.sharding.EgonColaShardingProperties;
 import top.egon.cola.component.yuheng.admin.exposure.converter.GatewayUrlExposurePersistenceConverter;
 import top.egon.cola.component.yuheng.admin.config.GatewayPersistenceContextComponent;
 import top.egon.cola.component.yuheng.admin.exposure.domain.bo.GatewayUrlExposureBO;
@@ -41,6 +46,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /** Owner-facing persistence adapter. Global occupancy never leaves this internal reservation boundary. */
 @Slf4j
@@ -60,6 +66,19 @@ public class MpGatewayUrlExposureRepository implements GatewayUrlExposureReposit
     private final GatewayPersistenceContextComponent context;
     @Qualifier("gatewayUrlExposurePublicationDomainResolver")
     private final ObjectProvider<PublicationDomainResolver> domains;
+    @Qualifier("gatewayTransactionManager")
+    private final ObjectProvider<PlatformTransactionManager> transactionManagers;
+    @Qualifier("egon.cola.component.mybatis-plus.sharding-top.egon.cola.component.common.mybatis.sharding.EgonColaShardingProperties")
+    private final ObjectProvider<EgonColaShardingProperties> shardingProperties;
+
+    public MpGatewayUrlExposureRepository(
+            GatewayUrlExposurePersistenceRepository persistence,
+            GatewayUrlExposurePersistenceConverter converter,
+            EgonColaMybatisPlusProperties properties,
+            GatewayPersistenceContextComponent context,
+            ObjectProvider<PublicationDomainResolver> domains) {
+        this(persistence, converter, properties, context, domains, null, null);
+    }
 
     @Override
     public GatewayUrlExposureBO reserve(long trustedOwner, GatewayUrlExposureBO registration) {
@@ -83,7 +102,7 @@ public class MpGatewayUrlExposureRepository implements GatewayUrlExposureReposit
             rows.add(row);
             scopes.add(domain);
         }
-        return context.withinUrlExposureControl(trustedOwner, () -> {
+        return withinControlWrite(trustedOwner, () -> {
             persistence.requireTransaction();
             scopes.stream().map(MpGatewayUrlExposureRepository::lockKey).distinct().sorted()
                     .forEach(persistence::lockPublicationDomain);
@@ -114,7 +133,7 @@ public class MpGatewayUrlExposureRepository implements GatewayUrlExposureReposit
     public Optional<GatewayUrlExposureBO> findOwned(long trustedOwner, long exposureId) {
         requireOwner(trustedOwner);
         positive(exposureId);
-        return context.withinUrlExposureControl(trustedOwner, () -> Optional.ofNullable(persistence.findOwned(trustedOwner, exposureId))
+        return withinControlRead(trustedOwner, () -> Optional.ofNullable(persistence.findOwned(trustedOwner, exposureId))
                 .map(converter::toBusiness));
     }
 
@@ -126,7 +145,7 @@ public class MpGatewayUrlExposureRepository implements GatewayUrlExposureReposit
         if (routeId == null || routeId.isBlank() || routeId.length() > 128) {
             throw new IllegalArgumentException("URL_EXPOSURE_ROUTE_ID_INVALID");
         }
-        return context.withinUrlExposureControl(trustedOwner, () ->
+        return withinControlRead(trustedOwner, () ->
                 Optional.ofNullable(persistence.findOwnedRoute(trustedOwner, gatewayGroupId, routeId))
                         .map(converter::toBusiness));
     }
@@ -138,7 +157,7 @@ public class MpGatewayUrlExposureRepository implements GatewayUrlExposureReposit
         if (afterId < 0 || limit < 1 || limit > 128) {
             throw new IllegalArgumentException("URL_EXPOSURE_RECOVERY_PAGE_INVALID");
         }
-        return context.withinUrlExposureControl(trustedOwner, () -> persistence.findRecoveryIds(trustedOwner, afterId, limit));
+        return withinControlRead(trustedOwner, () -> persistence.findRecoveryIds(trustedOwner, afterId, limit));
     }
 
     @Override
@@ -152,7 +171,7 @@ public class MpGatewayUrlExposureRepository implements GatewayUrlExposureReposit
         // A preview may exclude only the authenticated tenant's current row for this stable route.
         row.setId(findOwnedRoute(trustedOwner, proposed.getGatewayGroupId(), proposed.getRouteId())
                 .map(GatewayUrlExposureBO::getId).orElse(null));
-        return context.withinUrlExposureControl(trustedOwner, () -> hasOverlap(row, domain(row)));
+        return withinControlRead(trustedOwner, () -> hasOverlap(row, domain(row)));
     }
 
     @Override
@@ -163,7 +182,7 @@ public class MpGatewayUrlExposureRepository implements GatewayUrlExposureReposit
         preconditions(exposureId, expectedVersion, expectedGeneration);
         Objects.requireNonNull(oldState, "oldState");
         Objects.requireNonNull(nextState, "nextState");
-        return context.withinUrlExposureControl(trustedOwner, () -> {
+        return withinControlWrite(trustedOwner, () -> {
             persistence.requireTransaction();
             GatewayUrlExposurePO row = persistence.findOwned(trustedOwner, exposureId);
             if (!matches(row, expectedVersion, expectedGeneration, oldState)) { return false; }
@@ -189,7 +208,7 @@ public class MpGatewayUrlExposureRepository implements GatewayUrlExposureReposit
         preconditions(exposureId, expectedVersion, expectedGeneration);
         positive(releaseId);
         Objects.requireNonNull(oldState, "oldState");
-        return context.withinUrlExposureControl(trustedOwner, () -> {
+        return withinControlWrite(trustedOwner, () -> {
             persistence.requireTransaction();
             GatewayUrlExposurePO row = persistence.findOwned(trustedOwner, exposureId);
             if (!matches(row, expectedVersion, expectedGeneration, oldState)) { return false; }
@@ -212,7 +231,7 @@ public class MpGatewayUrlExposureRepository implements GatewayUrlExposureReposit
         positive(exposureId);
         version(expectedVersion);
         requireUid(verifiedUid);
-        return context.withinUrlExposureControl(trustedOwner, () -> {
+        return withinControlWrite(trustedOwner, () -> {
             persistence.requireTransaction();
             GatewayUrlExposurePO row = persistence.findOwned(trustedOwner, exposureId);
             if (row == null || row.getVersion() != expectedVersion || row.getRouteUid() != null) { return false; }
@@ -229,7 +248,7 @@ public class MpGatewayUrlExposureRepository implements GatewayUrlExposureReposit
         requireOwner(trustedOwner);
         preconditions(exposureId, expectedVersion, evaluatedGeneration);
         requireUid(verifiedUid);
-        return context.withinUrlExposureControl(trustedOwner, () -> {
+        return withinControlWrite(trustedOwner, () -> {
             persistence.requireTransaction();
             GatewayUrlExposurePO row = persistence.findOwned(trustedOwner, exposureId);
             if (row == null || row.getVersion() != expectedVersion
@@ -248,6 +267,39 @@ public class MpGatewayUrlExposureRepository implements GatewayUrlExposureReposit
             stamp(row, at);
             return persistence.observe(row, evaluatedGeneration, verifiedUid);
         });
+    }
+
+    /**
+     * In multi-primary deployments, {@code gateway_url_exposure_t0} lives on {@code controlPrimary} while business and
+     * outbox tables live on tenant shards. Suspending the caller's shard transaction via {@code REQUIRES_NEW} (writes)
+     * or {@code NOT_SUPPORTED} (reads) isolates each Spring transaction to a single physical datasource group.
+     */
+    private <T> T withinControlWrite(long trustedOwner, Supplier<T> work) {
+        PlatformTransactionManager manager = transactionManagers == null ? null : transactionManagers.getIfAvailable();
+        if (isMultiPrimary() && manager != null) {
+            persistence.requireTransaction();
+            var template = new TransactionTemplate(manager);
+            template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            return template.execute(status -> context.withinUrlExposureControl(trustedOwner, work));
+        }
+        return context.withinUrlExposureControl(trustedOwner, work);
+    }
+
+    private <T> T withinControlRead(long trustedOwner, Supplier<T> work) {
+        PlatformTransactionManager manager = transactionManagers == null ? null : transactionManagers.getIfAvailable();
+        if (isMultiPrimary() && manager != null && TransactionSynchronizationManager.isActualTransactionActive()) {
+            var template = new TransactionTemplate(manager);
+            template.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+            return template.execute(status -> context.withinUrlExposureControl(trustedOwner, work));
+        }
+        return context.withinUrlExposureControl(trustedOwner, work);
+    }
+
+    private boolean isMultiPrimary() {
+        EgonColaShardingProperties sharding = shardingProperties == null ? null : shardingProperties.getIfAvailable();
+        return sharding != null
+                && sharding.getDataSources() != null
+                && sharding.getDataSources().size() > 1;
     }
 
     private GatewayUrlExposurePO initialRow(long owner, GatewayUrlExposureBO input) {
