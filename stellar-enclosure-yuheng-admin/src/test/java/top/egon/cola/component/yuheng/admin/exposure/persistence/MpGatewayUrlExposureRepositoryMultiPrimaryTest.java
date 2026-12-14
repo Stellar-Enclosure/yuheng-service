@@ -9,12 +9,15 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 import top.egon.cola.component.common.core.exception.CommonException;
 import top.egon.cola.component.common.mybatis.autoconfigure.EgonColaMybatisPlusProperties;
+import top.egon.cola.component.common.mybatis.business.EgonColaTenantIdProvider;
 import top.egon.cola.component.common.mybatis.routing.EgonColaTransactionWriteTarget;
 import top.egon.cola.component.common.mybatis.sharding.EgonColaShardingProperties;
 import top.egon.cola.component.common.mybatis.sharding.EgonColaShardingProperties.DataSourceRoleEnum;
 import top.egon.cola.component.common.mybatis.sharding.EgonColaShardingProperties.PhysicalDataSourceProperties;
+import top.egon.cola.component.outbox.persistence.OutboxShardContext;
 import top.egon.cola.component.yuheng.admin.config.GatewayPersistenceContextComponent;
 import top.egon.cola.component.yuheng.admin.config.GatewayPersistenceProperties;
+import top.egon.cola.component.yuheng.admin.exposure.config.GatewayUrlExposurePublisherConfiguration;
 import top.egon.cola.component.yuheng.admin.exposure.converter.GatewayUrlExposurePersistenceConverter;
 import top.egon.cola.component.yuheng.admin.exposure.domain.enums.GatewayUrlExposureStateEnum;
 import top.egon.cola.component.yuheng.admin.exposure.domain.po.GatewayUrlExposurePO;
@@ -193,5 +196,29 @@ class MpGatewayUrlExposureRepositoryMultiPrimaryTest {
         assertThat(response.getStatusCode().value()).isEqualTo(500);
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().code()).isEqualTo("OUTBOX_STORAGE_ERROR");
+    }
+
+    @Test
+    void installationOutboxTechnicalContextExecutorBindsInstallationTenantForTenantShardedSlots() {
+        EgonColaMybatisPlusProperties mpProps = new EgonColaMybatisPlusProperties();
+        GatewayPersistenceProperties deployment = new GatewayPersistenceProperties(
+                OWNER, OWNER, "yuheng-publisher", "20261214_001", "0".repeat(64), false);
+        GatewayPersistenceContextComponent context = new GatewayPersistenceContextComponent(deployment, mpProps);
+
+        StaticListableBeanFactory beans = new StaticListableBeanFactory();
+        beans.addBean("egon.cola.component.mybatis-plus-top.egon.cola.component.common.mybatis.autoconfigure.EgonColaMybatisPlusProperties", mpProps);
+        beans.addBean("gatewayPersistenceContextComponent", context);
+
+        var executor = GatewayUrlExposurePublisherConfiguration.outboxTechnicalContextExecutor(
+                beans.getBeanProvider(EgonColaMybatisPlusProperties.class),
+                beans.getBeanProvider(GatewayPersistenceContextComponent.class));
+
+        Long tenantShardedObserved = OutboxShardContext.withSlot(3, false,
+                () -> executor.execute(EgonColaTenantIdProvider::currentTenantId));
+        Long fixedZeroObserved = OutboxShardContext.withSlot(0, true,
+                () -> executor.execute(EgonColaTenantIdProvider::currentTenantId));
+
+        assertThat(tenantShardedObserved).isEqualTo(OWNER);
+        assertThat(fixedZeroObserved).isEqualTo(0L);
     }
 }

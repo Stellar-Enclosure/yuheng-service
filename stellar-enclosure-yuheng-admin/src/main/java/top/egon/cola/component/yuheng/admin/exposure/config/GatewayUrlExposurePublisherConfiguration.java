@@ -21,12 +21,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 import top.egon.cola.component.common.id.autoconfigure.IdGeneratorAutoConfiguration;
 import top.egon.cola.component.common.id.probe.WorkerProcessProbe;
+import top.egon.cola.component.common.mybatis.autoconfigure.EgonColaMybatisPlusProperties;
 import top.egon.cola.component.outbox.autoconfigure.OutboxMpStorageProperties;
 import top.egon.cola.component.outbox.autoconfigure.TransactionalOutboxProperties;
 import top.egon.cola.component.outbox.dispatch.OutboxDispatcher;
 import top.egon.cola.component.outbox.dispatch.OutboxPoller;
 import top.egon.cola.component.outbox.event.OutboxCommittedEvent;
 import top.egon.cola.component.outbox.event.OutboxCommittedEventListener;
+import top.egon.cola.component.outbox.persistence.OutboxShardContext;
+import top.egon.cola.component.outbox.persistence.OutboxTechnicalContextExecutor;
 import top.egon.cola.component.rpc.tianshu.autoconfigure.DdcRpcProperties;
 import top.egon.cola.component.yuheng.admin.config.GatewayExposurePublicationConfiguration;
 import top.egon.cola.component.yuheng.admin.config.GatewayPersistenceContextComponent;
@@ -59,6 +62,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /** One process has one deployment role; only the non-web publisher constructs Kubernetes write capability. */
 @Slf4j
@@ -71,6 +75,43 @@ public class GatewayUrlExposurePublisherConfiguration {
     @Bean("gatewayUrlExposureEventReader")
     ObjectReader gatewayUrlExposureEventReader(@Qualifier("jacksonObjectMapper") ObjectMapper json) {
         return GatewayUrlExposureOutboxDeliveryHandler.eventReader(json);
+    }
+
+    /**
+     * In single-enterprise tenant-sharded Outbox mode, {@code OutboxMessagePO} carries the installation's positive
+     * {@code tenantId}, which {@code EgonColaModelValidationInterceptor} checks against MDC {@code tenantId} on load.
+     */
+    @Bean("outboxTechnicalContextExecutor")
+    public static OutboxTechnicalContextExecutor outboxTechnicalContextExecutor(
+            @Qualifier("egon.cola.component.mybatis-plus-top.egon.cola.component.common.mybatis.autoconfigure.EgonColaMybatisPlusProperties")
+            ObjectProvider<EgonColaMybatisPlusProperties> propertiesProvider,
+            @Qualifier("gatewayPersistenceContextComponent")
+            ObjectProvider<GatewayPersistenceContextComponent> persistenceContextProvider) {
+        EgonColaMybatisPlusProperties properties = propertiesProvider.getIfAvailable(EgonColaMybatisPlusProperties::new);
+        return new InstallationOutboxTechnicalContextExecutor(properties, persistenceContextProvider);
+    }
+
+    static class InstallationOutboxTechnicalContextExecutor extends OutboxTechnicalContextExecutor {
+        private final ObjectProvider<GatewayPersistenceContextComponent> persistenceContextProvider;
+
+        InstallationOutboxTechnicalContextExecutor(
+                EgonColaMybatisPlusProperties properties,
+                ObjectProvider<GatewayPersistenceContextComponent> persistenceContextProvider) {
+            super(properties);
+            this.persistenceContextProvider = persistenceContextProvider;
+        }
+
+        @Override
+        public <T> T execute(Supplier<T> action) {
+            GatewayPersistenceContextComponent context = persistenceContextProvider == null
+                    ? null
+                    : persistenceContextProvider.getIfAvailable();
+            Long installationTenantId = context == null ? null : context.installationTenantId();
+            if (!OutboxShardContext.isFixedZeroTenant() && installationTenantId != null && installationTenantId > 0L) {
+                return executeForTenant(installationTenantId, action);
+            }
+            return super.execute(action);
+        }
     }
 
     @Bean("gatewayUrlExposureRole")
