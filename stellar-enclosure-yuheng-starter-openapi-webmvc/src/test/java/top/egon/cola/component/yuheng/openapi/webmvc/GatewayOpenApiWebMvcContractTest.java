@@ -1,106 +1,168 @@
 package top.egon.cola.component.yuheng.openapi.webmvc;
 
 import io.swagger.v3.oas.annotations.Operation;
-import java.net.URI;
-import java.util.Map;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Import;
-import org.springframework.http.MediaType;
-import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import org.springdoc.core.models.GroupedOpenApi;
 import top.egon.cola.component.yuheng.openapi.annotation.EgonApiCatalog;
-import top.egon.cola.component.yuheng.openapi.config.GatewayOpenApiAutoConfiguration;
+import top.egon.cola.component.yuheng.openapi.annotation.EgonGatewayPolicy;
+import top.egon.cola.component.yuheng.openapi.reporting.GatewayOpenApiDocumentGenerator;
+
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class GatewayOpenApiWebMvcContractTest {
-    private static final URI RESOURCE = URI.create("https://order-service.example.test");
-    private final GatewayOpenApiWebMvcSecurityAutoConfigurationTest fixture = new GatewayOpenApiWebMvcSecurityAutoConfigurationTest();
 
-    @BeforeEach
-    void setup() throws Exception {
-        fixture.setupPipeline(RESOURCE, Map.ofEntries(
-                Map.entry("egon.cola.component.yuheng.openapi.enabled", true),
-                Map.entry("egon.cola.component.yuheng.openapi.biz-code", "trade"),
-                Map.entry("egon.cola.component.yuheng.openapi.application-code", "order-service"),
-                Map.entry("egon.cola.component.yuheng.openapi.resource-uri", RESOURCE.toASCIIString()),
-                Map.entry("egon.cola.component.yuheng.openapi.artifact-version", "1.0.0"),
-                Map.entry("egon.cola.component.yuheng.openapi.build-id", "build-1"),
-                Map.entry("egon.cola.component.yuheng.openapi.published-groups[0]", "orders"),
-                Map.entry("egon.cola.component.yuheng.openapi.published-groups[1]", "inventory"),
-                Map.entry("springdoc.group-configs[0].group", "inventory"),
-                Map.entry("springdoc.group-configs[0].paths-to-match[0]", "/orders"),
-                Map.entry("egon.cola.component.id.enabled", false),
-                Map.entry("spring.autoconfigure.exclude", "org.redisson.spring.starter.RedissonAutoConfigurationV4,org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration,org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration,org.springframework.boot.data.redis.autoconfigure.DataRedisReactiveAutoConfiguration")
-        ), TestApplication.class);
-    }
-
-    @AfterEach
-    void cleanup() { fixture.cleanup(); }
+    private final WebApplicationContextRunner runner =
+            new WebApplicationContextRunner()
+                    .withUserConfiguration(TestApplication.class)
+                    .withPropertyValues(
+                            "egon.cola.component.yuheng.openapi.enabled=true",
+                            "egon.cola.component.yuheng.openapi.biz-code=trade",
+                            "egon.cola.component.yuheng.openapi.application-code=order-service",
+                            "egon.cola.component.yuheng.openapi.artifact-version=1.0.0",
+                            "egon.cola.component.yuheng.openapi.build-id=build-1",
+                            "egon.cola.component.yuheng.openapi.published-groups[0]=orders",
+                            "egon.cola.component.yuheng.openapi.published-groups[1]=inventory",
+                            "springdoc.api-docs.version=OPENAPI_3_1"
+                    );
 
     @Test
-    void servesAGroupedOpenApi31DocumentOnlyForTheRequiredScope() throws Exception {
-        assertThat(fixture.context.getBeansOfType(SecurityFilterChain.class)).containsKey("gatewayOpenApiWebMvcSecurityFilterChain");
-        fixture.mvc.perform(get("/v3/api-docs/orders").header("Authorization", credential("yuheng.openapi.read")))
-                .andExpect(status().isOk())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("\"openapi\":\"3.1.")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("orders.list")));
-    }
+    void generatesOpenApi31DocumentsInMemoryForExplicitAndAutoRegisteredGroups() {
+        runner.run(context -> {
+            GatewayOpenApiDocumentGenerator generator =
+                    context.getBean(GatewayOpenApiDocumentGenerator.class);
+            Map<String, String> docs = generator.generate(
+                    List.of("orders", "inventory")
+            );
 
-    @Test
-    void deniesAnonymousGroupedDocumentRequests() throws Exception {
-        fixture.mvc.perform(get("/v3/api-docs/orders")).andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void deniesJwtWithoutTheRequiredScope() throws Exception {
-        fixture.mvc.perform(get("/v3/api-docs/orders").header("Authorization", credential("yuheng.other")))
-                .andExpect(status().isForbidden());
+            assertThat(docs).containsKeys("orders", "inventory");
+            assertThat(docs.get("orders"))
+                    .contains("\"openapi\":\"3.1.")
+                    .contains("\"openapiGroup\":\"orders\"")
+                    .contains("orders.list")
+                    .doesNotContain("unannotated.internal");
+            assertThat(docs.get("inventory"))
+                    .contains("\"openapi\":\"3.1.")
+                    .contains("\"openapiGroup\":\"inventory\"")
+                    .contains("inventory.list")
+                    .doesNotContain("orders.list")
+                    .doesNotContain("unannotated.internal");
+        });
     }
 
     @Test
-    void appliesTheSameGovernanceToAPropertyDefinedGroup() throws Exception {
-        assertThat(fixture.context.getBeansOfType(GroupedOpenApi.class).keySet()).contains("inventory");
-        assertThat(fixture.context.getBean("inventory", GroupedOpenApi.class).getOpenApiCustomizers()).isNotEmpty();
-        fixture.mvc.perform(get("/v3/api-docs/inventory").header("Authorization", credential("yuheng.openapi.read")))
-                .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("\"openapiGroup\":\"inventory\"")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("orders.list")));
+    void generatesOpenApi31DocumentsInMemoryWithZeroExplicitGroupedOpenApiBeans() {
+        new WebApplicationContextRunner()
+                .withUserConfiguration(ZeroGroupBeanApplication.class)
+                .withPropertyValues(
+                        "egon.cola.component.yuheng.openapi.enabled=true",
+                        "egon.cola.component.yuheng.openapi.biz-code=trade",
+                        "egon.cola.component.yuheng.openapi.application-code=inventory-only",
+                        "egon.cola.component.yuheng.openapi.artifact-version=1.0.0",
+                        "egon.cola.component.yuheng.openapi.build-id=build-1",
+                        "egon.cola.component.yuheng.openapi.published-groups[0]=inventory",
+                        "springdoc.api-docs.version=OPENAPI_3_1"
+                )
+                .run(context -> {
+                    GatewayOpenApiDocumentGenerator generator =
+                            context.getBean(GatewayOpenApiDocumentGenerator.class);
+                    Map<String, String> docs = generator.generate(List.of("inventory"));
+                    assertThat(docs.get("inventory"))
+                            .contains("\"openapi\":\"3.1.")
+                            .contains("\"openapiGroup\":\"inventory\"")
+                            .contains("inventory.list");
+                });
     }
 
-    private String credential(String scope) throws Exception { return "Bearer " + fixture.token(RESOURCE, "at+jwt", "SERVICE", scope); }
-
-    @Slf4j
-    @Configuration(value = "docsMvcContractApplication", proxyBeanMethods = false)
+    @Configuration(proxyBeanMethods = false)
     @EnableAutoConfiguration
-    @EnableWebSecurity
-    @EnableWebMvc
-    @Import(GatewayOpenApiAutoConfiguration.class)
-    static class TestApplication {
-        @Bean("orders") GroupedOpenApi orders() { return GroupedOpenApi.builder().group("orders").pathsToMatch("/orders").build(); }
-        @Bean("orderController") OrderController orderController() { return new OrderController(); }
+    static class ZeroGroupBeanApplication {
+
+        @Bean("inventoryController")
+        InventoryController inventoryController() {
+            return new InventoryController();
+        }
     }
 
     @Slf4j
+    @Configuration(proxyBeanMethods = false)
+    @EnableAutoConfiguration
+    static class TestApplication {
+
+        @Bean("orders")
+        GroupedOpenApi orders() {
+            return GroupedOpenApi.builder()
+                    .group("orders")
+                    .pathsToMatch("/orders/**")
+                    .build();
+        }
+
+        @Bean("orderController")
+        OrderController orderController() {
+            return new OrderController();
+        }
+
+        @Bean("inventoryController")
+        InventoryController inventoryController() {
+            return new InventoryController();
+        }
+
+        @Bean("internalController")
+        InternalController internalController() {
+            return new InternalController();
+        }
+    }
+
     @RestController("orderController")
-    @EgonApiCatalog(businessDomainCode = "trade", entityDomainCode = "order", interfaceGroupCode = "orders")
+    @Tag(name = "orders")
+    @EgonApiCatalog(
+            businessDomainCode = "trade",
+            entityDomainCode = "order",
+            interfaceGroupCode = "orders"
+    )
     static class OrderController {
+
         @GetMapping("/orders")
         @Operation(operationId = "orders.list")
-        Map<String, String> list() { return Map.of("status", "ok"); }
+        @EgonGatewayPolicy(exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+        Map<String, String> list() {
+            return Map.of("status", "ok");
+        }
+    }
+
+    @RestController("inventoryController")
+    @Tag(name = "inventory")
+    @EgonApiCatalog(
+            businessDomainCode = "trade",
+            entityDomainCode = "inventory",
+            interfaceGroupCode = "inventory"
+    )
+    static class InventoryController {
+
+        @GetMapping("/inventory")
+        @Operation(operationId = "inventory.list")
+        @EgonGatewayPolicy(exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+        Map<String, String> list() {
+            return Map.of("status", "ok");
+        }
+    }
+
+    @RestController("internalController")
+    static class InternalController {
+
+        @GetMapping("/internal/ping")
+        Map<String, String> ping() {
+            return Map.of("unannotated.internal", "ok");
+        }
     }
 }

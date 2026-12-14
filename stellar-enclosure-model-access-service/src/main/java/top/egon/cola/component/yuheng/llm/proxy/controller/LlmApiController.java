@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -74,6 +75,8 @@ import top.egon.cola.component.yuheng.llm.proxy.repository.LlmConfigurationRepos
 import top.egon.cola.component.yuheng.llm.proxy.service.LlmInvocationService;
 import top.egon.cola.component.yuheng.llm.proxy.service.LlmProtocolStrategy;
 import top.egon.cola.component.yuheng.llm.proxy.service.LlmServletStreamComponent;
+import top.egon.cola.component.yuheng.openapi.annotation.EgonApiCatalog;
+import top.egon.cola.component.yuheng.openapi.annotation.EgonGatewayPolicy;
 
 /**
  * 中文说明：{@code LlmApiController} 是原业务 Spec §9.1/§9.2 里 owner=llm-gateway 的<b>模型入口</b>控制器，只交付
@@ -154,6 +157,13 @@ import top.egon.cola.component.yuheng.llm.proxy.service.LlmServletStreamComponen
 @Slf4j
 @Validated
 @RestController("llmApiController")
+@Tag(name = "yuheng-llm", description = "Yuheng Model Access Gateway")
+@EgonApiCatalog(
+        businessDomainCode = "xingyuan",
+        businessDomainName = "平台治理域",
+        entityDomainCode = "yuheng-llm",
+        entityDomainName = "模型接入网关实体域",
+        interfaceGroupCode = "yuheng-llm")
 @RequiredArgsConstructor(onConstructor_ = @Autowired)
 public class LlmApiController {
 
@@ -429,6 +439,7 @@ public class LlmApiController {
             @ApiResponse(responseCode = "504", description = "The upstream request exceeded its timeout budget",
                     content = @Content(schema = @Schema(implementation = JsonNode.class)))
     })
+    @EgonGatewayPolicy(exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
     @PostMapping(CHAT_COMPLETIONS_PATH)
     public void createLlmChatCompletion(HttpServletRequest request, HttpServletResponse response) throws IOException {
         invokeEntry(LlmProtocolEnum.OPENAI_CHAT, request, response);
@@ -482,6 +493,7 @@ public class LlmApiController {
             @ApiResponse(responseCode = "504", description = "The local embedding request exceeded its timeout budget",
                     content = @Content(schema = @Schema(implementation = JsonNode.class)))
     })
+    @EgonGatewayPolicy(exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
     @PostMapping(EMBEDDINGS_PATH)
     public void createLlmEmbeddings(HttpServletRequest request, HttpServletResponse response) throws IOException {
         invokeEntry(LlmProtocolEnum.OPENAI_EMBEDDING, request, response);
@@ -535,6 +547,7 @@ public class LlmApiController {
             @ApiResponse(responseCode = "504", description = "The upstream request exceeded its timeout budget",
                     content = @Content(schema = @Schema(implementation = JsonNode.class)))
     })
+    @EgonGatewayPolicy(exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
     @PostMapping(RESPONSES_PATH)
     public void createLlmResponse(HttpServletRequest request, HttpServletResponse response) throws IOException {
         invokeEntry(LlmProtocolEnum.OPENAI_RESPONSES, request, response);
@@ -597,6 +610,7 @@ public class LlmApiController {
             @ApiResponse(responseCode = "504", description = "The upstream request exceeded its timeout budget",
                     content = @Content(schema = @Schema(implementation = JsonNode.class)))
     })
+    @EgonGatewayPolicy(exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
     @PostMapping(MESSAGES_PATH)
     public void createLlmMessage(HttpServletRequest request, HttpServletResponse response) throws IOException {
         invokeEntry(LlmProtocolEnum.ANTHROPIC_MESSAGES, request, response);
@@ -636,6 +650,7 @@ public class LlmApiController {
             @ApiResponse(responseCode = "503", description = "The model configuration catalog is unavailable",
                     content = @Content(schema = @Schema(implementation = JsonNode.class)))
     })
+    @EgonGatewayPolicy(exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
     @GetMapping(MODELS_PATH)
     public void listLlmModels(HttpServletRequest request, HttpServletResponse response) throws IOException {
         Instant started = Instant.now();
@@ -679,6 +694,7 @@ public class LlmApiController {
             @ApiResponse(responseCode = "503", description = "Policy query unavailable")
     })
     @SecurityRequirement(name = "bearerAuth")
+    @EgonGatewayPolicy(exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
     @GetMapping("/v1/model-policies")
     public ResponseEntity<List<LlmModelPolicyVO>> describeLlmModelPolicies(
             HttpServletRequest request) {

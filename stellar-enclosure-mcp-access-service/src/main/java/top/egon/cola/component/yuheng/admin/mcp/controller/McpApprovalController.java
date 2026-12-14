@@ -27,6 +27,8 @@ import top.egon.cola.component.yuheng.admin.mcp.service.McpApprovalAdminService.
 import top.egon.cola.component.yuheng.mcp.engine.bootstrap.config.McpManagementAccessFilter;
 import top.egon.cola.component.yuheng.mcp.engine.mcp.service.McpGatewayIdentityAuthenticator.SecurityFailure;
 import top.egon.cola.component.yuheng.mcp.engine.mcp.service.McpGatewayIdentityAuthenticator.VerifiedManagementIdentityVO;
+import top.egon.cola.component.yuheng.openapi.annotation.EgonApiCatalog;
+import top.egon.cola.component.yuheng.openapi.annotation.EgonGatewayPolicy;
 import top.egon.cola.platform.tianquan.jianshen.contract.permission.PermissionManifest;
 import top.egon.cola.platform.tianquan.jianshen.contract.permission.ResourceType;
 import top.egon.cola.platform.tianquan.jianshen.contract.permission.annotation.PermissionResource;
@@ -42,7 +44,13 @@ import top.egon.cola.platform.tianquan.shoubing.starter.security.IdpSecurityObse
 @RestController
 @RequestMapping("/api/v1/yuheng/admin/mcp/approvals")
 @PreAuthorize("hasAuthority('SCOPE_yuheng:mcp:approve') and hasAnyAuthority('CAP_yuheng:mcp:approve','CAP_*')")
-@Tag(name = "yuheng-admin")
+@Tag(name = "yuheng-mcp")
+@EgonApiCatalog(
+    businessDomainCode = "xingyuan",
+    businessDomainName = "平台治理域",
+    entityDomainCode = "yuheng-mcp",
+    entityDomainName = "MCP 协议接入实体域",
+    interfaceGroupCode = "yuheng-mcp")
 @RequiredArgsConstructor(onConstructor_ = @Autowired)
 public class McpApprovalController {
     @Qualifier("mcpApprovalAdminServiceImpl") private final McpApprovalAdminService approvalAdminService;
@@ -51,7 +59,8 @@ public class McpApprovalController {
         labelPage = "gateway.permissions", labelKey = "api.mcpApproval.issue",
         allowedPrincipals = PermissionManifest.PrincipalType.USER, oauthScopes = "yuheng:mcp:approve")
     @RequiresPermissions(codes = "yuheng:mcp:approve")
-    @Operation(operationId = "admin.mcpApprovalController.issue")
+    @Operation(operationId = "mcp.mcpApprovalController.issue", summary = "Issue one-shot MCP tool approval")
+    @EgonGatewayPolicy(exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public McpApprovalVO

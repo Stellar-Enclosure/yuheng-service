@@ -12,6 +12,7 @@
     </parent>
 
     <artifactId>stellar-enclosure-yuheng-contract</artifactId>
+    <version>0.0.3</version>
     <packaging>jar</packaging>
     <name>stellar-enclosure-yuheng-contract</name>
     <description>Stable cross-process contracts for Stellar Enclosure Yuheng.</description>

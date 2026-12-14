@@ -77,27 +77,7 @@ class GatewayOpenApiAggregateCoordinatorTest {
                 GatewayOpenApiValidationTestFixture.document();
         GatewayOpenApiDocumentDTO inventoryDocument =
                 GatewayOpenApiValidationTestFixture.document(
-                        new top.egon.cola.component.yuheng.admin.openapi.domain.dto.GatewayOpenApiSyncCandidateDTO(
-                                "app-1",
-                                "trade",
-                                "orders",
-                                "build-1",
-                                "1.0.0",
-                                "inventory",
-                                "orders-service",
-                                "default",
-                                "1.0.0",
-                                "instance-1",
-                                "provider.internal",
-                                9443,
-                                true,
-                                "/v3/api-docs/{group}",
-                                java.net.URI.create(
-                                        "https://provider.example/resource"
-                                ),
-                                NOW,
-                                NOW.plusSeconds(60)
-                        ),
+                        GatewayOpenApiValidationTestFixture.candidate("inventory"),
                         "{\"openapi\":\"3.1.0\"}"
                                 .getBytes(java.nio.charset.StandardCharsets.UTF_8),
                         "application/json",
@@ -186,27 +166,7 @@ class GatewayOpenApiAggregateCoordinatorTest {
                 Map.of(
                         "orders", GatewayOpenApiValidationTestFixture.document(),
                         "inventory", GatewayOpenApiValidationTestFixture.document(
-                                new top.egon.cola.component.yuheng.admin.openapi.domain.dto.GatewayOpenApiSyncCandidateDTO(
-                                        "app-1",
-                                        "trade",
-                                        "orders",
-                                        "build-1",
-                                        "1.0.0",
-                                        "inventory",
-                                        "orders-service",
-                                        "default",
-                                        "1.0.0",
-                                        "instance-1",
-                                        "provider.internal",
-                                        9443,
-                                        true,
-                                        "/v3/api-docs/{group}",
-                                        java.net.URI.create(
-                                                "https://provider.example/resource"
-                                        ),
-                                        NOW,
-                                        NOW.plusSeconds(60)
-                                ),
+                                GatewayOpenApiValidationTestFixture.candidate("inventory"),
                                 "{\"openapi\":\"3.1.0\"}"
                                         .getBytes(java.nio.charset.StandardCharsets.UTF_8),
                                 "application/json",

@@ -268,7 +268,7 @@ public class MpGatewayOpenApiSnapshotRepository implements GatewayOpenApiSnapsho
             String definitionSetId) {
         Objects.requireNonNull(snapshotIds, "snapshotIds");
         String setId = required(definitionSetId, "definitionSetId");
-        Long definitionSetColumn = numeric(setId, "definitionSetId");
+        Long definitionSetColumn = numericDefinitionSet(setId);
         Set<String> ids = snapshotIds.stream()
                 .map(value -> required(value, "snapshotId"))
                 .collect(Collectors.toCollection(LinkedHashSet::new));
@@ -317,7 +317,7 @@ public class MpGatewayOpenApiSnapshotRepository implements GatewayOpenApiSnapsho
     @Override
     public List<GatewayOpenApiSnapshotBO> findByDefinitionSetId(
             String definitionSetId) {
-        Long definitionSetColumn = columnValue(definitionSetId);
+        Long definitionSetColumn = definitionSetColumnValue(definitionSetId);
         if (definitionSetColumn == null) {
             return List.of();
         }
@@ -536,6 +536,28 @@ public class MpGatewayOpenApiSnapshotRepository implements GatewayOpenApiSnapsho
         if (column == null) {
             throw new IllegalArgumentException(
                     field + " must be a numeric identifier"
+            );
+        }
+        return column;
+    }
+
+    private static Long definitionSetColumnValue(String opaqueId) {
+        Long direct = columnValue(opaqueId);
+        if (direct != null) {
+            return direct;
+        }
+        if (opaqueId != null && opaqueId.trim().matches("[0-9a-f]{64}")) {
+            String hex = opaqueId.trim().substring(0, 16);
+            return Math.max(1L, Long.parseUnsignedLong(hex, 16) & Long.MAX_VALUE);
+        }
+        return null;
+    }
+
+    private static Long numericDefinitionSet(String opaqueId) {
+        Long column = definitionSetColumnValue(opaqueId);
+        if (column == null) {
+            throw new IllegalArgumentException(
+                    "definitionSetId must be a numeric identifier"
             );
         }
         return column;

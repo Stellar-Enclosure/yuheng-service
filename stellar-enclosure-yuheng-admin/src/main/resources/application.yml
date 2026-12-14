@@ -35,13 +35,8 @@ server:
 
 springdoc:
   api-docs:
-    enabled: ${YUHENG_ADMIN_HTTP_OPENAPI_ENABLED:false}
+    enabled: ${YUHENG_OPENAPI_REPORTING_ENABLED:${YUHENG_ADMIN_HTTP_OPENAPI_ENABLED:false}}
     version: OPENAPI_3_1
-  group-configs:
-    - group: stellar-enclosure-yuheng-admin
-      paths-to-match:
-        - /api/v1/yuheng/admin/**
-        - /api/v1/auth/bootstrap
 
 management:
   tracing:
@@ -88,26 +83,16 @@ yuheng:
         password-file: ${YUHENG_ADMIN_CACHE_REDIS_PASSWORD_FILE:}
     transport-security:
       mode: MTLS
+    reporting:
+      bootstrap:
+        enabled: ${YUHENG_REPORT_BOOTSTRAP_ENABLED:false}
+        access-key: ${YUHENG_REPORT_ACCESS_KEY:}
+        secret-key: ${YUHENG_REPORT_SECRET_KEY:}
     openapi:
-      enabled: ${YUHENG_ADMIN_OPENAPI_ENABLED:false}
-      allow-development-http: ${YUHENG_ADMIN_OPENAPI_ALLOW_DEVELOPMENT_HTTP:false}
-      reconcile-delay: ${YUHENG_ADMIN_OPENAPI_RECONCILE_DELAY:PT30S}
-      batch-size: ${YUHENG_ADMIN_OPENAPI_BATCH_SIZE:50}
-      maximum-instance-attempts: ${YUHENG_ADMIN_OPENAPI_MAX_INSTANCE_ATTEMPTS:3}
-      claim-timeout: ${YUHENG_ADMIN_OPENAPI_CLAIM_TIMEOUT:PT2M}
-      connect-timeout: ${YUHENG_ADMIN_OPENAPI_CONNECT_TIMEOUT:PT3S}
-      read-timeout: ${YUHENG_ADMIN_OPENAPI_READ_TIMEOUT:PT10S}
       maximum-document-bytes: ${YUHENG_ADMIN_OPENAPI_MAX_DOCUMENT_BYTES:5242880}
       maximum-operations: ${YUHENG_ADMIN_OPENAPI_MAX_OPERATIONS:5000}
       maximum-schema-nodes: ${YUHENG_ADMIN_OPENAPI_MAX_SCHEMA_NODES:50000}
       maximum-ref-depth: ${YUHENG_ADMIN_OPENAPI_MAX_REF_DEPTH:64}
-      retry-initial-delay: ${YUHENG_ADMIN_OPENAPI_RETRY_INITIAL_DELAY:PT5S}
-      retry-maximum-delay: ${YUHENG_ADMIN_OPENAPI_RETRY_MAXIMUM_DELAY:PT5M}
-      retry-jitter: ${YUHENG_ADMIN_OPENAPI_RETRY_JITTER:0.20}
-      drift-sample-interval: ${YUHENG_ADMIN_OPENAPI_DRIFT_SAMPLE_INTERVAL:PT5M}
-      allowed-cidrs:
-        - ${YUHENG_ADMIN_OPENAPI_ALLOWED_CIDR:}
-      required-scope: ${YUHENG_ADMIN_OPENAPI_REQUIRED_SCOPE:yuheng.openapi.read}
     observability:
       retention: 168h
       kafka:
@@ -258,14 +243,23 @@ egon:
         enabled: false
       yuheng:
         openapi:
-          enabled: ${YUHENG_ADMIN_HTTP_OPENAPI_ENABLED:false}
+          enabled: ${YUHENG_OPENAPI_REPORTING_ENABLED:${YUHENG_ADMIN_HTTP_OPENAPI_ENABLED:false}}
           published-groups:
-            - stellar-enclosure-yuheng-admin
+            - yuheng-admin
           biz-code: ${YUHENG_ADMIN_RESOURCE_BIZ_CODE:xingyuan}
           application-code: ${YUHENG_ADMIN_RESOURCE_APP_CODE:stellar-enclosure-yuheng-admin}
+          application-name: ${YUHENG_ADMIN_APPLICATION_NAME:Yuheng Admin}
+          env: ${DEPLOYMENT_ENV:local}
+          namespace: ${DEPLOYMENT_NAMESPACE:default}
           resource-uri: ${YUHENG_ADMIN_RESOURCE_URI:}
-          artifact-version: ${YUHENG_ADMIN_VERSION:local}
+          artifact-version: ${YUHENG_ADMIN_VERSION:0.0.1}
           build-id: ${YUHENG_ADMIN_BUILD_ID:local}
+          reporting:
+            admin-base-url: ${YUHENG_ADMIN_BASE_URL:}
+            access-key: ${YUHENG_REPORT_ACCESS_KEY:}
+            secret-key: ${YUHENG_REPORT_SECRET_KEY:}
+            ca-cert-file: ${YUHENG_REPORT_CA_CERT_FILE:}
+            fail-fast: ${YUHENG_OPENAPI_REPORT_FAIL_FAST:false}
         reporting:
           enabled: ${YUHENG_ADMIN_YUHENG_REPORTING_ENABLED:false}
           admin-base-url: ${YUHENG_ADMIN_BASE_URL:}

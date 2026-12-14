@@ -30,6 +30,11 @@ server:
   tomcat:
     connection-timeout: ${YUHENG_MCP_CONNECT_TIMEOUT:15s}
 
+springdoc:
+  api-docs:
+    enabled: ${YUHENG_OPENAPI_REPORTING_ENABLED:false}
+    version: OPENAPI_3_1
+
 management:
   tracing:
     sampling:
@@ -161,6 +166,23 @@ egon:
             binding-version: ${YUHENG_MCP_SI_BINDING_VERSION}
             default-timeout: ${YUHENG_MCP_SI_DEFAULT_TIMEOUT:2s}
       yuheng:
+        openapi:
+          enabled: ${YUHENG_OPENAPI_REPORTING_ENABLED:false}
+          published-groups:
+            - yuheng-mcp
+          biz-code: ${YUHENG_MCP_OPENAPI_BIZ_CODE:xingyuan}
+          application-code: ${YUHENG_MCP_OPENAPI_APPLICATION_CODE:stellar-enclosure-mcp-access-service}
+          application-name: ${YUHENG_MCP_OPENAPI_APPLICATION_NAME:Yuheng MCP Access}
+          env: ${DEPLOYMENT_ENV:local}
+          namespace: ${DEPLOYMENT_NAMESPACE:default}
+          artifact-version: ${YUHENG_MCP_OPENAPI_ARTIFACT_VERSION:0.0.1}
+          build-id: ${YUHENG_MCP_OPENAPI_BUILD_ID:local}
+          reporting:
+            admin-base-url: ${YUHENG_ADMIN_BASE_URL:}
+            access-key: ${YUHENG_REPORT_ACCESS_KEY:}
+            secret-key: ${YUHENG_REPORT_SECRET_KEY:}
+            ca-cert-file: ${YUHENG_REPORT_CA_CERT_FILE:}
+            fail-fast: ${YUHENG_OPENAPI_REPORT_FAIL_FAST:false}
         mcp-engine:
           runtime:
             node-id: ${YUHENG_MCP_ENGINE_NODE_ID:${HOSTNAME:stellar-enclosure-mcp-access-service}}

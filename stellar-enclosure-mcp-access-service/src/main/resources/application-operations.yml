@@ -30,17 +30,31 @@ server:
   tomcat:
     connection-timeout: ${YUHENG_MCP_CONNECT_TIMEOUT:15s}
 
+springdoc:
+  api-docs:
+    enabled: ${YUHENG_OPENAPI_REPORTING_ENABLED:false}
+    version: OPENAPI_3_1
+
 management:
-  server:
-    port: ${YUHENG_MCP_ENGINE_MANAGEMENT_PORT:18085}
-  otlp:
+  tracing:
+    sampling:
+      probability: ${MANAGEMENT_TRACING_SAMPLING_PROBABILITY:0.1}
+    export:
+      otlp:
+        enabled: ${MANAGEMENT_TRACING_EXPORT_OTLP_ENABLED:false}
+  opentelemetry:
     tracing:
       export:
-        enabled: false
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/traces}
+  server:
+    port: ${MANAGEMENT_SERVER_PORT:${YUHENG_MCP_ENGINE_MANAGEMENT_PORT:18085}}
+    ssl:
+      enabled: false
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,prometheus
   endpoint:
     health:
       probes:
@@ -117,6 +131,22 @@ egon:
           authorization:
             endpoint: ${YUHENG_MCP_TIANQUAN_JIANSHEN_AUTHORIZATION_ENDPOINT}
     component:
+      dtp:
+        enabled: ${DTP_ENABLED:false}
+        spring-default-executor:
+          enabled: ${DTP_SPRING_DEFAULT_EXECUTOR_ENABLED:true}
+        registry:
+          type: redis
+          redis:
+            ssl: ${DTP_REDIS_SSL:false}
+            cluster: ${DTP_REDIS_CLUSTER:false}
+            host: ${DTP_REDIS_HOST:127.0.0.1}
+            port: ${DTP_REDIS_PORT:6379}
+            username: ${DTP_REDIS_USERNAME:}
+            password: ${DTP_REDIS_PASSWORD:}
+            database: ${DTP_REDIS_DATABASE:0}
+            pool-size: ${DTP_REDIS_POOL_SIZE:16}
+            min-idle-size: ${DTP_REDIS_MIN_IDLE_SIZE:4}
       mybatis-plus:
         ddl:
           enabled: false
@@ -136,6 +166,23 @@ egon:
             binding-version: ${YUHENG_MCP_SI_BINDING_VERSION}
             default-timeout: ${YUHENG_MCP_SI_DEFAULT_TIMEOUT:2s}
       yuheng:
+        openapi:
+          enabled: ${YUHENG_OPENAPI_REPORTING_ENABLED:false}
+          published-groups:
+            - yuheng-mcp
+          biz-code: ${YUHENG_MCP_OPENAPI_BIZ_CODE:xingyuan}
+          application-code: ${YUHENG_MCP_OPENAPI_APPLICATION_CODE:stellar-enclosure-mcp-access-service}
+          application-name: ${YUHENG_MCP_OPENAPI_APPLICATION_NAME:Yuheng MCP Access}
+          env: ${DEPLOYMENT_ENV:local}
+          namespace: ${DEPLOYMENT_NAMESPACE:default}
+          artifact-version: ${YUHENG_MCP_OPENAPI_ARTIFACT_VERSION:0.0.1}
+          build-id: ${YUHENG_MCP_OPENAPI_BUILD_ID:local}
+          reporting:
+            admin-base-url: ${YUHENG_ADMIN_BASE_URL:}
+            access-key: ${YUHENG_REPORT_ACCESS_KEY:}
+            secret-key: ${YUHENG_REPORT_SECRET_KEY:}
+            ca-cert-file: ${YUHENG_REPORT_CA_CERT_FILE:}
+            fail-fast: ${YUHENG_OPENAPI_REPORT_FAIL_FAST:false}
         mcp-engine:
           runtime:
             node-id: ${YUHENG_MCP_ENGINE_NODE_ID:${HOSTNAME:stellar-enclosure-mcp-access-service}}
@@ -208,3 +255,8 @@ yuheng:
     expected-schema-version: ${YUHENG_PERSISTENCE_EXPECTED_SCHEMA_VERSION}
     expected-schema-sha256: ${YUHENG_PERSISTENCE_EXPECTED_SCHEMA_SHA256}
     managed-ddl-enabled: false
+
+logging:
+  structured:
+    format:
+      console: ${LOGGING_STRUCTURED_FORMAT_CONSOLE:logstash}

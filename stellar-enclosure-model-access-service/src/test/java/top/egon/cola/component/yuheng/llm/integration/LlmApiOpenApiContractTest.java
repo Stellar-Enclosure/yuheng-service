@@ -361,11 +361,14 @@ class LlmApiOpenApiContractTest {
         assertThat(bearer.type()).isEqualTo(SecuritySchemeType.HTTP);
         assertThat(bearer.scheme()).isEqualTo("bearer");
         assertThat(yamlValues("springdoc.api-docs.enabled"))
-                .containsExactly("${YUHENG_LLM_OPENAPI_ENABLED:false}");
+                .containsExactly("${YUHENG_OPENAPI_REPORTING_ENABLED:${YUHENG_LLM_OPENAPI_ENABLED:false}}");
         assertThat(yamlValues("egon.cola.component.yuheng.openapi.enabled"))
-                .containsExactly("${YUHENG_LLM_OPENAPI_ENABLED:false}");
-        assertThat(yamlValues("egon.cola.component.yuheng.openapi.publish-to-ddc"))
-                .containsExactly("false");
+                .containsExactly("${YUHENG_OPENAPI_REPORTING_ENABLED:${YUHENG_LLM_OPENAPI_ENABLED:false}}");
+        assertThat(yamlValues("egon.cola.component.yuheng.openapi.published-groups[0]"))
+                .containsExactly("yuheng-llm");
+        assertThat(LlmApiController.class.getAnnotation(
+                top.egon.cola.component.yuheng.openapi.annotation.EgonApiCatalog.class).interfaceGroupCode())
+                .isEqualTo("yuheng-llm");
     }
 
     @Test

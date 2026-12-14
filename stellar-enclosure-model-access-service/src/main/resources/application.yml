@@ -16,7 +16,7 @@ spring:
 
 springdoc:
   api-docs:
-    enabled: ${YUHENG_LLM_OPENAPI_ENABLED:false}
+    enabled: ${YUHENG_OPENAPI_REPORTING_ENABLED:${YUHENG_LLM_OPENAPI_ENABLED:false}}
     version: OPENAPI_3_1
   group-configs:
     - group: yuheng-llm
@@ -115,15 +115,23 @@ egon:
           enabled: false
       yuheng:
         openapi:
-          enabled: ${YUHENG_LLM_OPENAPI_ENABLED:false}
-          publish-to-ddc: false
+          enabled: ${YUHENG_OPENAPI_REPORTING_ENABLED:${YUHENG_LLM_OPENAPI_ENABLED:false}}
           published-groups:
             - yuheng-llm
-          biz-code: ${YUHENG_LLM_OPENAPI_BIZ_CODE:}
-          application-code: ${YUHENG_LLM_OPENAPI_APPLICATION_CODE:}
+          biz-code: ${YUHENG_LLM_OPENAPI_BIZ_CODE:xingyuan}
+          application-code: ${YUHENG_LLM_OPENAPI_APPLICATION_CODE:stellar-enclosure-model-access-service}
+          application-name: ${YUHENG_LLM_OPENAPI_APPLICATION_NAME:Yuheng Model Access}
+          env: ${DEPLOYMENT_ENV:local}
+          namespace: ${DEPLOYMENT_NAMESPACE:default}
           resource-uri: ${YUHENG_LLM_OPENAPI_RESOURCE_URI:}
-          artifact-version: ${YUHENG_LLM_OPENAPI_ARTIFACT_VERSION:}
-          build-id: ${YUHENG_LLM_OPENAPI_BUILD_ID:}
+          artifact-version: ${YUHENG_LLM_OPENAPI_ARTIFACT_VERSION:0.0.1}
+          build-id: ${YUHENG_LLM_OPENAPI_BUILD_ID:local}
+          reporting:
+            admin-base-url: ${YUHENG_ADMIN_BASE_URL:}
+            access-key: ${YUHENG_REPORT_ACCESS_KEY:}
+            secret-key: ${YUHENG_REPORT_SECRET_KEY:}
+            ca-cert-file: ${YUHENG_REPORT_CA_CERT_FILE:}
+            fail-fast: ${YUHENG_OPENAPI_REPORT_FAIL_FAST:false}
 
 mybatis-plus:
   mapper-locations: 'classpath*:/mybatis/mapper/llm/*.xml'

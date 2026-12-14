@@ -27,6 +27,8 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import java.util.List;
 import top.egon.cola.component.yuheng.admin.mcp.domain.bo.McpTaskBO;
+import top.egon.cola.component.yuheng.openapi.annotation.EgonApiCatalog;
+import top.egon.cola.component.yuheng.openapi.annotation.EgonGatewayPolicy;
 
 /**
  * 中文说明：{@code McpTaskAdminController} 是接口控制器，位于当前 Gateway 模块的相关包中，负责MCP任务管理端控制器相关的职责与边界。
@@ -39,7 +41,13 @@ import top.egon.cola.component.yuheng.admin.mcp.domain.bo.McpTaskBO;
 @RestController("mcpTaskAdminController")
 @RequestMapping("/api/v1/yuheng/admin/mcp/tasks")
 @PreAuthorize("hasAuthority('SCOPE_yuheng:mcp:runtime:read') and (hasAnyAuthority('CAP_yuheng:mcp:runtime:read','CAP_*'))")
-@Tag(name = "yuheng-admin")
+@Tag(name = "yuheng-mcp")
+@EgonApiCatalog(
+        businessDomainCode = "xingyuan",
+        businessDomainName = "平台治理域",
+        entityDomainCode = "yuheng-mcp",
+        entityDomainName = "MCP 协议接入实体域",
+        interfaceGroupCode = "yuheng-mcp")
 public class McpTaskAdminController {
 
     /**
@@ -66,7 +74,8 @@ public class McpTaskAdminController {
             allowedPrincipals = PermissionManifest.PrincipalType.USER,
             oauthScopes = "yuheng:mcp:runtime:read")
     @RequiresPermissions(codes = "yuheng:mcp:runtime:read")
-    @Operation(operationId = "admin.mcpTaskAdminController.list")
+    @Operation(operationId = "mcp.mcpTaskAdminController.list", summary = "List active MCP runtime tasks")
+    @EgonGatewayPolicy(exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
     @GetMapping
     public List<top.egon.cola.component.yuheng.admin.mcp.domain.bo.McpTaskBO> list(
             @RequestParam String tenantId,
@@ -88,7 +97,8 @@ public class McpTaskAdminController {
             allowedPrincipals = PermissionManifest.PrincipalType.USER,
             oauthScopes = "yuheng:mcp:runtime:read")
     @RequiresPermissions(codes = "yuheng:mcp:runtime:read")
-    @Operation(operationId = "admin.mcpTaskAdminController.get")
+    @Operation(operationId = "mcp.mcpTaskAdminController.get", summary = "Get one MCP runtime task")
+    @EgonGatewayPolicy(exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
     @GetMapping("/{id}")
     public top.egon.cola.component.yuheng.admin.mcp.domain.bo.McpTaskBO get(@PathVariable String id,
             @RequestAttribute(McpManagementAccessFilter.VERIFIED_IDENTITY_ATTRIBUTE) VerifiedManagementIdentityVO identity) {
@@ -112,7 +122,8 @@ public class McpTaskAdminController {
             allowedPrincipals = PermissionManifest.PrincipalType.USER,
             oauthScopes = "yuheng:mcp:write")
     @RequiresPermissions(codes = "yuheng:mcp:write")
-    @Operation(operationId = "admin.mcpTaskAdminController.cancel")
+    @Operation(operationId = "mcp.mcpTaskAdminController.cancel", summary = "Cancel a running MCP runtime task")
+    @EgonGatewayPolicy(exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
     @PostMapping("/{id}/cancel")
     @PreAuthorize("hasAuthority('SCOPE_yuheng:mcp:write') and (hasAnyAuthority('CAP_yuheng:mcp:write','CAP_*'))")
     public McpTaskCancelResultVO cancel(

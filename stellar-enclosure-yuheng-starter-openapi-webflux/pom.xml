@@ -12,9 +12,10 @@
     </parent>
 
     <artifactId>stellar-enclosure-yuheng-starter-openapi-webflux</artifactId>
+    <version>0.0.3</version>
     <packaging>jar</packaging>
     <name>stellar-enclosure-yuheng-starter-openapi-webflux</name>
-    <description>Spring WebFlux OpenAPI API adapter for Stellar Enclosure Yuheng.</description>
+    <description>Spring WebFlux OpenAPI startup push adapter for Stellar Enclosure Yuheng.</description>
 
     <dependencies>
         <dependency>
@@ -26,10 +27,7 @@
         <dependency>
             <groupId>top.egon</groupId>
             <artifactId>stellar-enclosure-yuheng-starter-openapi</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>top.egon</groupId>
-            <artifactId>stellar-enclosure-tianquan-starter</artifactId>
+            <version>0.0.3</version>
         </dependency>
         <dependency>
             <groupId>org.springdoc</groupId>
@@ -38,14 +36,6 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webflux</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-security</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

@@ -12,6 +12,7 @@
     </parent>
 
     <artifactId>stellar-enclosure-yuheng-starter</artifactId>
+    <version>0.0.3</version>
     <packaging>jar</packaging>
     <name>stellar-enclosure-yuheng-starter</name>
     <description>Provider interface definition reporter for Stellar Enclosure Yuheng.</description>
@@ -20,6 +21,7 @@
         <dependency>
             <groupId>top.egon</groupId>
             <artifactId>stellar-enclosure-yuheng-contract</artifactId>
+            <version>0.0.3</version>
         </dependency>
         <dependency>
             <groupId>top.egon</groupId>

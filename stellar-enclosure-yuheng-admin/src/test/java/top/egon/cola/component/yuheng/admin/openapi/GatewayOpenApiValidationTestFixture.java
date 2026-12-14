@@ -3,16 +3,15 @@ package top.egon.cola.component.yuheng.admin.openapi;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import top.egon.cola.component.yuheng.admin.openapi.domain.dto.GatewayOpenApiDocumentDTO;
-import top.egon.cola.component.yuheng.admin.openapi.domain.dto.GatewayOpenApiSyncCandidateDTO;
+import top.egon.cola.component.yuheng.admin.openapi.domain.dto.GatewayOpenApiPushSourceDTO;
 
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HexFormat;
 
-/** Shared deterministic documents for the Step 8 validation and client tests. */
+/** Shared deterministic documents for OpenAPI push validation tests. */
 public final class GatewayOpenApiValidationTestFixture {
 
     public static final Instant NOW = Instant.parse("2026-08-26T03:00:00Z");
@@ -22,31 +21,22 @@ public final class GatewayOpenApiValidationTestFixture {
     private GatewayOpenApiValidationTestFixture() {
     }
 
-    public static GatewayOpenApiSyncCandidateDTO candidate() {
-        return candidate("provider.internal", true);
+    public static GatewayOpenApiPushSourceDTO candidate() {
+        return candidate("orders");
     }
 
-    public static GatewayOpenApiSyncCandidateDTO candidate(
-            String host,
-            boolean secure) {
-        return new GatewayOpenApiSyncCandidateDTO(
+    public static GatewayOpenApiPushSourceDTO candidate(String group) {
+        return new GatewayOpenApiPushSourceDTO(
                 "app-1",
                 "trade",
                 "orders",
                 "build-1",
                 "1.0.0",
-                "orders",
+                group,
                 "orders-service",
                 "default",
                 "1.0.0",
-                "instance-1",
-                host,
-                9443,
-                secure,
-                "/v3/api-docs/{group}",
-                URI.create("https://provider.example/resource"),
-                NOW,
-                NOW.plusSeconds(60)
+                "instance-1"
         );
     }
 
@@ -88,7 +78,7 @@ public final class GatewayOpenApiValidationTestFixture {
     }
 
     public static GatewayOpenApiDocumentDTO document(
-            GatewayOpenApiSyncCandidateDTO candidate,
+            GatewayOpenApiPushSourceDTO candidate,
             byte[] bytes,
             String contentType,
             int statusCode) {

@@ -56,8 +56,9 @@ class GatewayTianshuScopeBindingReaderTest {
 
     @Test void foreignVerifiedIdentityCannotEnterFixedInstallation() {
         var reader = reader();
-        assertThatThrownBy(() -> context.call("1002", () -> reader.bindings(ALL))).isInstanceOf(top.egon.cola.component.common.mybatis.exception.EgonColaMybatisPlusConfigurationException.class)
-                .hasMessage("PERSISTENCE_IDENTITY_TENANT_MISMATCH");
+        assertThatThrownBy(() -> context.call("1002", () -> reader.bindings(ALL)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("YUHENG_SCOPE_OWNER_CONTEXT_MISMATCH");
         verifyNoInteractions(catalog);
     }
 

@@ -26,7 +26,7 @@ import java.util.Objects;
 public record GatewayOpenApiDocumentDTO(
         @Valid
         @NotNull(groups = {Default.class, GatewayOpenApiIngestionGroup.class})
-        GatewayOpenApiSyncCandidateDTO candidate,
+        GatewayOpenApiPushSourceDTO candidate,
         @NotEmpty(groups = {Default.class, GatewayOpenApiIngestionGroup.class})
         @Size(
                 max = MAX_DOCUMENT_BYTES,

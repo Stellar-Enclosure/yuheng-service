@@ -5,7 +5,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springdoc.core.customizers.OpenApiCustomizer;
-import top.egon.cola.component.yuheng.contract.reporting.openapi.GatewayOpenApiGroupManifestDTO;
 import top.egon.cola.component.yuheng.openapi.config.GatewayOpenApiProperties;
 
 import java.util.LinkedHashMap;

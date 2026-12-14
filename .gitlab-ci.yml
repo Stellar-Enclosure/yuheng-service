@@ -92,3 +92,23 @@ build-image-mcp-access-service:
     STELLAR_JAR_PATH: stellar-enclosure-mcp-access-service/target/stellar-enclosure-mcp-access-service-exec.jar
     STELLAR_DOCKERFILE: stellar-enclosure-mcp-access-service/Dockerfile
     STELLAR_GENERATE_WORKER_PROBE: "false"
+
+publish-yuheng-starters:
+  extends: .stellar-maven
+  stage: publish
+  needs: [stellar-ci-files, verify-build-yuheng-admin]
+  resource_group: nexus-maven
+  variables:
+    STELLAR_MAVEN_MODULES: ":stellar-enclosure-yuheng-contract,:stellar-enclosure-yuheng-starter,:stellar-enclosure-yuheng-starter-openapi,:stellar-enclosure-yuheng-starter-openapi-webmvc,:stellar-enclosure-yuheng-starter-openapi-webflux"
+  script:
+    - bash .stellar-ci/maven.sh library
+  rules:
+    - if: '$STELLAR_BACKEND_SEAL == "true"'
+      when: never
+    - if: '$CI_COMMIT_REF_PROTECTED == "true" && ($CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "dev")'
+      changes:
+        - stellar-enclosure-yuheng-contract/pom.xml
+        - stellar-enclosure-yuheng-starter/pom.xml
+        - stellar-enclosure-yuheng-starter-openapi/pom.xml
+        - stellar-enclosure-yuheng-starter-openapi-webmvc/pom.xml
+        - stellar-enclosure-yuheng-starter-openapi-webflux/pom.xml

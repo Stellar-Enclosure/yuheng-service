@@ -194,7 +194,6 @@ public class GatewayOpenApiAggregateCoordinator {
                 .providerServiceName();
         String providerGroup = firstDocument.candidate().providerGroup();
         String providerVersion = firstDocument.candidate().providerVersion();
-        String resourceUri = firstDocument.candidate().resourceUri().toString();
         for (String group : aggregate.groups()) {
             GatewayOpenApiDocumentDTO document = aggregate.documents().get(group);
             if (!aggregate.applicationId().equals(
@@ -221,9 +220,6 @@ public class GatewayOpenApiAggregateCoordinator {
             )
                     || !providerVersion.equals(
                     document.candidate().providerVersion()
-            )
-                    || !resourceUri.equals(
-                    document.candidate().resourceUri().toString()
             )) {
                 throw new IllegalArgumentException(
                         "OpenAPI document candidate does not match aggregate"

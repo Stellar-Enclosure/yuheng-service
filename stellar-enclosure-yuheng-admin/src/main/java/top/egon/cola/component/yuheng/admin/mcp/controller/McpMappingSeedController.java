@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.Base64;
 import java.util.HexFormat;
@@ -20,6 +21,7 @@ import top.egon.cola.component.yuheng.admin.mcp.domain.vo.McpMappingSeedArtifact
 import top.egon.cola.component.yuheng.admin.mcp.service.McpMappingSeedService;
 import top.egon.cola.component.yuheng.admin.permission.GatewayPermissionCodes;
 import top.egon.cola.component.yuheng.admin.shared.domain.*;
+import top.egon.cola.component.yuheng.openapi.annotation.EgonApiCatalog;
 import top.egon.cola.component.yuheng.openapi.annotation.EgonGatewayPolicy;
 import top.egon.cola.platform.tianquan.jianshen.contract.permission.*;
 import top.egon.cola.platform.tianquan.jianshen.contract.permission.annotation.*;
@@ -31,6 +33,13 @@ import top.egon.cola.platform.tianquan.jianshen.contract.permission.annotation.*
 @ConditionalOnProperty(prefix = McpMappingSeedConfiguration.PREFIX, name = "enabled", havingValue = "true")
 @RequestMapping("/api/v1/yuheng/admin/mcp/groups/{groupId}/mapping-seeds")
 @PreAuthorize("hasAuthority('SCOPE_yuheng:mcp:write') and hasAnyAuthority('CAP_yuheng:mcp:write','CAP_*')")
+@Tag(name = "yuheng-admin")
+@EgonApiCatalog(
+    businessDomainCode = "xingyuan",
+    businessDomainName = "平台治理域",
+    entityDomainCode = "yuheng-admin",
+    entityDomainName = "Gateway Admin 管理实体域",
+    interfaceGroupCode = "yuheng-admin")
 public class McpMappingSeedController {
     public static final String MEDIA_TYPE = "application/vnd.stellar.yuheng-mcp-mapping-seed+json";
     @Qualifier("mcpMappingSeedService") private final McpMappingSeedService service;

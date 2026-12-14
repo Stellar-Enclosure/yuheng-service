@@ -146,7 +146,7 @@ class McpGatewayEngineContextTest {
         assertEquals("${YUHENG_MCP_BINDINGS_FILE}", base.getProperty("egon.cola.component.yuheng.mcp-engine.publication.bindings.file"));
         assertEquals("${YUHENG_MCP_BINDINGS_SHA256}", base.getProperty("egon.cola.component.yuheng.mcp-engine.publication.bindings.sha256"));
         assertEquals("${YUHENG_MCP_CATALOG_FILE}", base.getProperty("egon.cola.component.yuheng.mcp-engine.publication.active-catalog.file"));
-        assertTrue(base.stringPropertyNames().stream().noneMatch(key -> key.contains(".registry.") || key.contains(".tls.")
+        assertTrue(base.stringPropertyNames().stream().noneMatch(key -> key.contains("tianshu.registry.") || key.contains(".tls.")
                 || key.contains("development-plaintext") || key.contains("rpc.auth.runtime.secret-key")
                 || key.startsWith("egon.cola.component.yuheng.mcp-engine.listener.")
                 || key.startsWith("egon.cola.component.yuheng.mcp-engine.active-health.")));

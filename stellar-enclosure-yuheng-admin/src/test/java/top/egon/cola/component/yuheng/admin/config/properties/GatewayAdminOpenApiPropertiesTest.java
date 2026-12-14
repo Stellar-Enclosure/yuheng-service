@@ -6,7 +6,6 @@ import org.springframework.core.env.EnumerablePropertySource;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.io.ClassPathResource;
 
-import java.time.Duration;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -17,55 +16,26 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class GatewayAdminOpenApiPropertiesTest {
 
     @Test
-    void exposesTheApprovedBoundedSyncDefaults() {
+    void exposesTheApprovedBoundedPushValidationDefaults() {
         GatewayAdminOpenApiProperties properties =
                 new GatewayAdminOpenApiProperties();
 
-        assertThat(properties.isEnabled()).isFalse();
-        assertThat(properties.getReconcileDelay())
-                .isEqualTo(Duration.ofSeconds(30));
-        assertThat(properties.getBatchSize()).isEqualTo(50);
-        assertThat(properties.getMaximumInstanceAttempts()).isEqualTo(3);
-        assertThat(properties.getClaimTimeout())
-                .isEqualTo(Duration.ofMinutes(2));
-        assertThat(properties.getConnectTimeout())
-                .isEqualTo(Duration.ofSeconds(3));
-        assertThat(properties.getReadTimeout())
-                .isEqualTo(Duration.ofSeconds(10));
         assertThat(properties.getMaximumDocumentBytes()).isEqualTo(5 * 1024 * 1024);
-        assertThat(properties.getRetryInitialDelay())
-                .isEqualTo(Duration.ofSeconds(5));
-        assertThat(properties.getRetryMaximumDelay())
-                .isEqualTo(Duration.ofMinutes(5));
-        assertThat(properties.getRetryJitter()).isEqualTo(0.20d);
-        assertThat(properties.getDriftSampleInterval())
-                .isEqualTo(Duration.ofMinutes(5));
-        assertThat(properties.getRequiredScope())
-                .isEqualTo("yuheng.openapi.read");
+        assertThat(properties.getMaximumOperations()).isEqualTo(5_000);
+        assertThat(properties.getMaximumSchemaNodes()).isEqualTo(50_000);
+        assertThat(properties.getMaximumRefDepth()).isEqualTo(64);
+        properties.validate();
     }
 
     @Test
-    void rejectsEnabledConfigurationWithoutAnAllowlistedCidr() {
+    void rejectsOutOfRangeValidationBounds() {
         GatewayAdminOpenApiProperties properties =
                 new GatewayAdminOpenApiProperties();
-        properties.setEnabled(true);
+        properties.setMaximumDocumentBytes(0);
 
         assertThatThrownBy(properties::validate)
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("allowed-cidrs");
-    }
-
-    @Test
-    void normalizesAndDefensivelyCopiesAllowedCidrs() {
-        GatewayAdminOpenApiProperties properties =
-                new GatewayAdminOpenApiProperties();
-        List<String> cidrs = new java.util.ArrayList<>(List.of("127.0.0.1/32"));
-
-        properties.setAllowedCidrs(cidrs);
-        cidrs.add("10.0.0.0/8");
-
-        assertThat(properties.getAllowedCidrs())
-                .containsExactly("127.0.0.1/32");
+                .hasMessageContaining("maximum-document-bytes");
     }
 
     @Test
@@ -81,7 +51,12 @@ class GatewayAdminOpenApiPropertiesTest {
                 new ClassPathResource("application-local.yml")
         ));
 
-        assertThat(base).isNotEmpty();
+        assertThat(base).containsExactlyInAnyOrder(
+                "maximum-document-bytes",
+                "maximum-operations",
+                "maximum-schema-nodes",
+                "maximum-ref-depth"
+        );
         assertThat(local).containsExactlyInAnyOrderElementsOf(base);
     }
 

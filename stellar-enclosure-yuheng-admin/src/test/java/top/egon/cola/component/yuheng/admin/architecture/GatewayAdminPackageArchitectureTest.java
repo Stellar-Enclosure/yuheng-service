@@ -92,6 +92,12 @@ class GatewayAdminPackageArchitectureTest {
         assertTrue(controller.contains("CAP_yuheng:read"));
         assertTrue(!controller.contains("JdbcTemplate"));
         assertTrue(!controller.contains("GatewayProviderOpenApiClient"));
+        assertTrue(sources.stream().noneMatch(source ->
+                source.contains("class GatewayOpenApiSyncService")
+                        || source.contains("class GatewayProviderOpenApiClient")
+                        || source.contains("class GatewayOpenApiSourceInventory")
+                        || source.contains("class GatewayOpenApiSyncReconciler")
+                        || source.contains("class GatewayOpenApiSourceConfiguration")));
     }
 
     @Test

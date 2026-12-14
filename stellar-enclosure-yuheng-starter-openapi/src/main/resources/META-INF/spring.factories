@@ -1,0 +1,2 @@
+org.springframework.boot.EnvironmentPostProcessor=\
+top.egon.cola.component.yuheng.openapi.config.GatewayOpenApiEnvironmentPostProcessor

@@ -205,7 +205,7 @@ public class MpGatewayDefinitionReportRepository implements GatewayDefinitionRep
             String applicationId,
             String definitionSetId) {
         Long application = columnValue(applicationId);
-        Long definitionSet = columnValue(definitionSetId);
+        Long definitionSet = definitionSetColumnValue(definitionSetId);
         if (application == null || definitionSet == null) {
             return false;
         }
@@ -264,10 +264,7 @@ public class MpGatewayDefinitionReportRepository implements GatewayDefinitionRep
             GatewayInterfaceDefinitionReport report,
             Instant now) {
         Long application = numeric(applicationId, "applicationId");
-        Long definitionSetKey = numeric(
-                report.definitionSetId(),
-                "definitionSetId"
-        );
+        Long definitionSetKey = numericDefinitionSet(report.definitionSetId());
         String definitionSetId = text(definitionSetKey);
         int operationCount = operationCount(report);
         GatewayDefinitionSetPO definitionSet = new GatewayDefinitionSetPO();
@@ -1149,6 +1146,28 @@ public class MpGatewayDefinitionReportRepository implements GatewayDefinitionRep
         if (column == null) {
             throw new IllegalArgumentException(
                     field + " must be a numeric identifier"
+            );
+        }
+        return column;
+    }
+
+    private static Long definitionSetColumnValue(String opaqueId) {
+        Long direct = columnValue(opaqueId);
+        if (direct != null) {
+            return direct;
+        }
+        if (opaqueId != null && opaqueId.trim().matches("[0-9a-f]{64}")) {
+            String hex = opaqueId.trim().substring(0, 16);
+            return Math.max(1L, Long.parseUnsignedLong(hex, 16) & Long.MAX_VALUE);
+        }
+        return null;
+    }
+
+    private static Long numericDefinitionSet(String opaqueId) {
+        Long column = definitionSetColumnValue(opaqueId);
+        if (column == null) {
+            throw new IllegalArgumentException(
+                    "definitionSetId must be a numeric identifier"
             );
         }
         return column;

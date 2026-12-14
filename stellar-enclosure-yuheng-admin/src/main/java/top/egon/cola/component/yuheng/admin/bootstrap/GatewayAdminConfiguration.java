@@ -40,10 +40,8 @@ import top.egon.cola.component.yuheng.admin.release.repository.GatewayReleaseRep
 import top.egon.cola.component.yuheng.admin.release.domain.vo.GatewayCiliumReleaseArtifact;
 import top.egon.cola.component.yuheng.admin.release.service.GatewayReleasePublicationCoordinator;
 import top.egon.cola.component.yuheng.admin.runtime.service.GatewayProjectionService;
-import top.egon.cola.component.yuheng.admin.openapi.client.GatewayOpenApiDnsPolicy;
 import top.egon.cola.component.yuheng.admin.openapi.validation.GatewayOpenApiValidationLimits;
 
-import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Set;
@@ -87,21 +85,6 @@ public class GatewayAdminConfiguration {
         return Clock.systemUTC();
     }
 
-    /** Creates the bounded JDK HTTP client used by the OpenAPI fetch boundary. */
-    @Bean(name = "gatewayOpenApiHttpClient")
-    @ConditionalOnProperty(
-            name = "yuheng.admin.openapi.enabled",
-            havingValue = "true"
-    )
-    HttpClient gatewayOpenApiHttpClient(
-            GatewayAdminOpenApiProperties properties) {
-        properties.validate();
-        return HttpClient.newBuilder()
-                .connectTimeout(properties.getConnectTimeout())
-                .followRedirects(HttpClient.Redirect.NEVER)
-                .build();
-    }
-
     /** Provides the configured JSON mapper used by the OpenAPI boundary. */
     @Bean(name = {"gatewayOpenApiObjectMapper", "jacksonObjectMapper"})
     @Primary
@@ -124,48 +107,8 @@ public class GatewayAdminConfiguration {
 
     /** Provides the injected UTC clock for deterministic OpenAPI timestamps. */
     @Bean(name = "gatewayOpenApiClock")
-    @ConditionalOnProperty(
-            name = "yuheng.admin.openapi.enabled",
-            havingValue = "true"
-    )
     Clock gatewayOpenApiClock() {
         return Clock.systemUTC();
-    }
-
-    /** Binds the configured provider read timeout to the client qualifier. */
-    @Bean(name = "gatewayOpenApiReadTimeout")
-    @ConditionalOnProperty(
-            name = "yuheng.admin.openapi.enabled",
-            havingValue = "true"
-    )
-    Duration gatewayOpenApiReadTimeout(
-            GatewayAdminOpenApiProperties properties) {
-        properties.validate();
-        return properties.getReadTimeout();
-    }
-
-    /** Binds the immutable document byte limit to the client qualifier. */
-    @Bean(name = "gatewayOpenApiMaximumDocumentBytes")
-    @ConditionalOnProperty(
-            name = "yuheng.admin.openapi.enabled",
-            havingValue = "true"
-    )
-    int gatewayOpenApiMaximumDocumentBytes(
-            GatewayAdminOpenApiProperties properties) {
-        properties.validate();
-        return properties.getMaximumDocumentBytes();
-    }
-
-    /** Creates the DNS/CIDR policy only when the reconciler is explicitly enabled. */
-    @Bean(name = "gatewayOpenApiDnsPolicy")
-    @ConditionalOnProperty(
-            name = "yuheng.admin.openapi.enabled",
-            havingValue = "true"
-    )
-    GatewayOpenApiDnsPolicy gatewayOpenApiDnsPolicy(
-            GatewayAdminOpenApiProperties properties) {
-        properties.validate();
-        return new GatewayOpenApiDnsPolicy(properties.getAllowedCidrs());
     }
 
     /** The Admin coordinator accepts durable intents; Kubernetes writes run in the separate writer. */

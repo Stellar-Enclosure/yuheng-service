@@ -1,87 +1,39 @@
 package top.egon.cola.component.yuheng.test.webflux;
 
-import com.nimbusds.jose.JOSEObjectType;
-import com.nimbusds.jose.JWSAlgorithm;
-import com.nimbusds.jose.JWSHeader;
-import com.nimbusds.jose.crypto.RSASSASigner;
-import com.nimbusds.jose.jwk.JWKSet;
-import com.nimbusds.jose.jwk.RSAKey;
-import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
-import com.nimbusds.jwt.JWTClaimsSet;
-import com.nimbusds.jwt.SignedJWT;
-import java.time.Clock;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Optional;
-import org.mapstruct.factory.Mappers;
-import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
-import org.springframework.beans.factory.support.DefaultListableBeanFactory;
-import org.springframework.core.env.Environment;
-import org.springframework.test.web.client.ExpectedCount;
-import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.test.web.client.match.MockRestRequestMatchers;
-import org.springframework.test.web.client.response.MockRestResponseCreators;
-import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
-import org.springframework.web.client.RestTemplate;
-import top.egon.cola.platform.tianquan.shoubing.contract.state.IdentityAuditReceipt;
-import top.egon.cola.platform.tianquan.shoubing.core.audit.TokenUsageAuditEvent;
-import top.egon.cola.platform.tianquan.shoubing.core.audit.TokenUsageAuditFingerprint;
-import top.egon.cola.platform.tianquan.shoubing.core.observability.IdpSecurityMetricsRecorder;
-import top.egon.cola.platform.tianquan.shoubing.core.resource.ResourceServerStatus;
-import top.egon.cola.platform.tianquan.shoubing.starter.audit.OAuthUsageObservationProperties;
-import top.egon.cola.platform.tianquan.shoubing.starter.audit.TokenUsageAuditComponent;
-import top.egon.cola.platform.tianquan.shoubing.starter.autoconfigure.IdpStarterProperties;
-import top.egon.cola.platform.tianquan.shoubing.starter.observability.IdpSecurityObservationReceiverEnum;
-import top.egon.cola.platform.tianquan.shoubing.starter.security.IdpJwtVerifier;
-import top.egon.cola.platform.tianquan.shoubing.starter.security.IdpObservedVerificationComponent;
-import top.egon.cola.platform.tianquan.shoubing.starter.security.OAuthRevocationReader;
-import top.egon.cola.platform.tianquan.shoubing.starter.security.ServiceAccessTokenVerifier;
-import top.egon.cola.platform.tianquan.shoubing.starter.security.TenantIssuerAuthenticationManagerComponent;
-import top.egon.cola.platform.tianquan.shoubing.starter.security.TrustedIssuerRegistry;
-import top.egon.cola.platform.tianquan.shoubing.starter.security.UserAccessTokenVerifier;
-import top.egon.cola.platform.tianquan.shoubing.starter.security.VerifiedPrincipalConverter;
-import top.egon.cola.platform.tianquan.shoubing.starter.security.reactive.ReactiveOAuthRevocationReader;
-import top.egon.cola.platform.tianquan.shoubing.starter.security.domain.converter.TokenUsageAuditEventConverter;
-import top.egon.cola.platform.tianquan.shoubing.starter.state.IdentityAuthorityClient;
-import top.egon.cola.platform.tianquan.shoubing.starter.state.IdentityOAuthClientStateReader;
-import top.egon.cola.platform.tianquan.shoubing.starter.state.IdentityResourceServerState;
-import top.egon.cola.platform.tianquan.shoubing.starter.state.IdentityResourceServerStateReader;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.io.buffer.DefaultDataBufferFactory;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.ApplicationContext;
-import org.springframework.context.annotation.Import;
-import top.egon.cola.component.yuheng.openapi.config.GatewayOpenApiProperties;
-import org.springframework.security.config.web.server.ServerHttpSecurity;
-import org.springframework.security.web.server.SecurityWebFilterChain;
-import org.springframework.web.reactive.function.BodyInserters;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.web.reactive.function.BodyInserters;
 import top.egon.cola.component.yuheng.openapi.annotation.EgonApiCatalog;
 import top.egon.cola.component.yuheng.openapi.annotation.EgonGatewayPolicy;
+import top.egon.cola.component.yuheng.openapi.config.GatewayOpenApiProperties;
+import top.egon.cola.component.yuheng.openapi.reporting.GatewayOpenApiDocumentGenerator;
 
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
-import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Arrays;
-import java.util.HexFormat;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -92,14 +44,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 @SpringBootTest(
         classes = GatewayWebFluxHttpTestProviderApplication.class,
-        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://idp.example.test/jwks"
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT
 )
 @AutoConfigureWebTestClient
 @Import(WebFluxHttpProviderContractTest.ProviderTestConfiguration.class)
@@ -115,6 +63,9 @@ class WebFluxHttpProviderContractTest {
     private ObjectMapper objectMapper;
 
     @Autowired
+    private GatewayOpenApiDocumentGenerator documentGenerator;
+
+    @Autowired
     private RealtimeWebSocketProbe webSocketProbe;
 
     @LocalServerPort
@@ -122,21 +73,19 @@ class WebFluxHttpProviderContractTest {
 
     @Test
     void startsNativeProviderAndReportsTheAnnotatedMonoEndpoint() throws Exception {
-        var manifest = context.getBean(GatewayOpenApiProperties.class).groupManifest();
-        assertEquals("1.0.0-live", manifest.artifactVersion());
-        assertEquals(java.util.List.of("inventory-reactive"), manifest.groups());
+        var properties = context.getBean(GatewayOpenApiProperties.class);
+        assertEquals("1.0.0-live", properties.getArtifactVersion());
+        assertEquals(List.of("inventory-reactive"), properties.getPublishedGroups());
         assertTrue(port > 0);
         assertFalse(context.getEnvironment().containsProperty("egon.cola.component.tianshu.registry.http.enabled"));
 
-        webTestClient.mutate().defaultHeader("Authorization", "Bearer " + documentToken("yuheng.openapi.read")).build()
-                .get()
-                .uri("/v3/api-docs/inventory-reactive")
-                .exchange()
-                .expectStatus().isOk()
-                .expectBody(JsonNode.class)
-                .value(document -> assertGolden(
-                        document,
-                        "inventory-reactive"));
+        Map<String, String> generated = documentGenerator.generate(
+                List.of("inventory-reactive")
+        );
+        JsonNode document = objectMapper.readTree(
+                generated.get("inventory-reactive")
+        );
+        assertGolden(document, "inventory-reactive");
 
         webTestClient.get()
                 .uri("/test/items/item-1")
@@ -157,19 +106,6 @@ class WebFluxHttpProviderContractTest {
                 .jsonPath("$.providerId")
                 .isEqualTo("webflux-http-provider-default")
                 .jsonPath("$.framework").isEqualTo("webflux");
-    }
-
-    @Test
-    void groupedDocumentsRequireTheGatewayOpenApiScope() throws Exception {
-        webTestClient.get()
-                .uri("/v3/api-docs/inventory-reactive")
-                .exchange()
-                .expectStatus().isUnauthorized();
-        webTestClient.mutate().defaultHeader("Authorization", "Bearer " + documentToken("yuheng.other")).build()
-                .get()
-                .uri("/v3/api-docs/inventory-reactive")
-                .exchange()
-                .expectStatus().isForbidden();
     }
 
     @Test
@@ -271,14 +207,10 @@ class WebFluxHttpProviderContractTest {
         assertEquals((byte) 0xff, binary[0]);
         assertEquals((byte) 0x80, binary[3]);
 
-        webTestClient.mutate().defaultHeader("Authorization", "Bearer " + documentToken("yuheng.openapi.read")).build()
-                .get()
-                .uri("/v3/api-docs/inventory-reactive")
-                .exchange()
-                .expectStatus().isOk()
-                .expectBody(String.class)
-                .value(body -> assertFalse(body.contains(
-                        "/test/transport/realtime")));
+        String inMemoryDocument = documentGenerator.generate(
+                List.of("inventory-reactive")
+        ).get("inventory-reactive");
+        assertFalse(inMemoryDocument.contains("/test/transport/realtime"));
     }
 
     @Test
@@ -382,102 +314,12 @@ class WebFluxHttpProviderContractTest {
         return operationIds;
     }
 
-
-    @Autowired
-    private RSAKey documentSigningKey;
-
-    @org.springframework.beans.factory.annotation.Value("${egon.cola.component.yuheng.openapi.resource-uri}")
-    private String documentResource;
-
-    private String documentToken(String scope) throws Exception {
-        Instant now = Instant.now();
-        var claims = new LinkedHashMap<String, Object>();
-        claims.put("iss", "https://idp.example.test/tenants/1001"); claims.put("aud", List.of(documentResource));
-        claims.put("sub", "docs-client"); claims.put("client_id", "docs-client"); claims.put("jti", "901"); claims.put("tenant_id", "1001");
-        claims.put("iat", now.minusSeconds(1).getEpochSecond()); claims.put("nbf", now.minusSeconds(1).getEpochSecond()); claims.put("exp", now.plusSeconds(300).getEpochSecond());
-        claims.put("principal_type", "SERVICE"); claims.put("scope_context", "TENANT"); claims.put("scope", scope); claims.put("authorization_id", "801");
-        claims.put("client_registration_id", "501"); claims.put("security_version", Map.of("realm", 1L, "client", 2L));
-        claims.put("resource_version", 7L); claims.put("source_biz", "biz"); claims.put("source_app", "provider"); claims.put("source_env", "test");
-        claims.put("credential_id", "credential-1"); claims.put("app_id", "provider-app");
-        var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).type(new JOSEObjectType("at+jwt")).keyID("docs-key").build(), JWTClaimsSet.parse(claims));
-        jwt.sign(new RSASSASigner(documentSigningKey));
-        return jwt.serialize();
-    }
-
     @TestConfiguration(proxyBeanMethods = false)
     static class ProviderTestConfiguration {
 
-        @Bean
-        static BeanFactoryPostProcessor documentIdentity(Environment environment) throws Exception {
-            var key = new RSAKeyGenerator(2048).keyID("docs-key").algorithm(JWSAlgorithm.RS256).generate();
-            return factory -> {
-                var clock = Clock.systemUTC();
-                var issuer = URI.create("https://idp.example.test/tenants/1001");
-                var resource = URI.create(environment.getRequiredProperty("egon.cola.component.yuheng.openapi.resource-uri"));
-                var properties = new IdpStarterProperties();
-                properties.setResourceServerId("provider-resource"); properties.setResourceUri(resource);
-                properties.getRevocation().setPrimaryEndpoint("rediss://redis.example.test:6379");
-                properties.getRevocation().setEpoch("fixture-epoch");
-                var trust = new IdpStarterProperties.TrustedIssuerSettings();
-                trust.setIssuer(issuer.toASCIIString()); trust.setJwksUri(issuer + "/.well-known/jwks.json");
-                trust.setRealmType("TENANT"); trust.setRealmKey("tenant:1001"); trust.setTenantId("1001");
-                trust.setStatus("ACTIVE"); trust.setTrustVersion(1);
-                properties.setTrustedIssuers(Map.of("tenant-1001", trust));
-                var managers = new TenantIssuerAuthenticationManagerComponent(new TrustedIssuerRegistry(properties), properties, clock);
-                managers.initialize();
-                var rest = (RestTemplate) ReflectionTestUtils.getField(managers, "jwksRestOperations");
-                var jwks = MockRestServiceServer.bindTo(rest).build();
-                jwks.expect(ExpectedCount.manyTimes(), MockRestRequestMatchers.requestTo(issuer + "/.well-known/jwks.json"))
-                        .andRespond(MockRestResponseCreators.withSuccess(new JWKSet(key.toPublicJWK()).toString(), MediaType.APPLICATION_JSON));
-                var validator = new LocalValidatorFactoryBean(); validator.afterPropertiesSet();
-                factory.registerSingleton("documentValidator", validator);
-                ((DefaultListableBeanFactory) factory).registerDisposableBean("documentValidator", validator::close);
-                var authority = mock(IdentityAuthorityClient.class);
-                when(authority.appendAudit(any())).thenAnswer(call -> {
-                    TokenUsageAuditEvent event = call.getArgument(0);
-                    return new IdentityAuditReceipt(java.util.UUID.randomUUID().toString(), event.eventId(),
-                            TokenUsageAuditFingerprint.of(event), event.issuer().toASCIIString(), "controlled-service",
-                            event.resource(), "STORED", event.occurredAt());
-                });
-                var audit = new TokenUsageAuditComponent(ignored -> authority, clock, validator, IdpSecurityMetricsRecorder.NOOP);
-                var observations = new IdpObservedVerificationComponent(audit, Mappers.getMapper(TokenUsageAuditEventConverter.class),
-                        new OAuthUsageObservationProperties(true, issuer, false, IdpSecurityObservationReceiverEnum.APPLICATION),
-                        IdpSecurityMetricsRecorder.NOOP, clock, validator, resource);
-                IdentityResourceServerStateReader resources = id -> Optional.of(new IdentityResourceServerState(
-                        "provider-resource", resource, "biz", "provider", "test", ResourceServerStatus.ACTIVE, 7));
-                var clients = mock(IdentityOAuthClientStateReader.class);
-                var converter = Mappers.getMapper(VerifiedPrincipalConverter.class);
-                var verifier = IdpJwtVerifier.createConfigured(null, resources, clients, "provider-resource", resource,
-                        "platform", clock, managers, ignored -> OAuthRevocationReader.Result.valid(), converter, null, observations);
-                var revocations = mock(ReactiveOAuthRevocationReader.class);
-                when(revocations.check(any())).thenReturn(reactor.core.publisher.Mono.just(OAuthRevocationReader.Result.valid()));
-                factory.registerSingleton("documentSigningKey", key);
-                factory.registerSingleton("idpStarterProperties", properties);
-                factory.registerSingleton("idpClock", clock);
-                factory.registerSingleton("tenantIssuerAuthenticationManagerComponent", managers);
-                factory.registerSingleton("identityResourceServerStateReader", resources);
-                factory.registerSingleton("identityOAuthClientStateReader", clients);
-                factory.registerSingleton("verifiedPrincipalConverter", converter);
-                factory.registerSingleton("reactiveOAuthRevocationReader", revocations);
-                factory.registerSingleton("idpObservedVerificationComponent", observations);
-                factory.registerSingleton("userAccessTokenVerifier", new UserAccessTokenVerifier(verifier));
-                factory.registerSingleton("serviceAccessTokenVerifier", new ServiceAccessTokenVerifier(verifier));
-                factory.registerSingleton("jacksonObjectMapper", new ObjectMapper().findAndRegisterModules());
-            };
-        }
-
-
-
-        @Bean
-        @org.springframework.core.annotation.Order(
-                org.springframework.core.Ordered.LOWEST_PRECEDENCE)
-        SecurityWebFilterChain providerSecurityWebFilterChain(
-                ServerHttpSecurity http) {
-            return http
-                    .csrf(ServerHttpSecurity.CsrfSpec::disable)
-                    .authorizeExchange(authorize -> authorize
-                            .anyExchange().permitAll())
-                    .build();
+        @Bean("jacksonObjectMapper")
+        ObjectMapper jacksonObjectMapper() {
+            return new ObjectMapper().findAndRegisterModules();
         }
     }
 

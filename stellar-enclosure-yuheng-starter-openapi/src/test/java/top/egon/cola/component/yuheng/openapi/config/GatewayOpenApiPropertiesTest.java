@@ -39,20 +39,16 @@ class GatewayOpenApiPropertiesTest {
     }
 
     @Test
-    @SuppressWarnings("deprecation")
-    void formerTransportFlagRemainsFalseAndAcceptsOnlyTheSourceCompatibleFalseValue() {
-        var properties = enabledProperties();
-        assertThat(properties.isPublishToDdc()).isFalse();
-        properties.setPublishToDdc(false);
-        properties.validate();
-        assertThat(properties.isPublishToDdc()).isFalse();
-        assertThat(properties.groupManifest().groups()).containsExactly("orders");
-    }
+    void reportingActivatesAutomaticallyWhenAdminBaseUrlIsConfigured() {
+        GatewayOpenApiProperties properties = enabledProperties();
+        assertThat(properties.isReportingEnabled()).isFalse();
 
-    @Test
-    @SuppressWarnings("deprecation")
-    void formerTransportCannotBeReenabled() {
-        assertThatThrownBy(() -> enabledProperties().setPublishToDdc(true)).isInstanceOf(IllegalArgumentException.class);
+        properties.getReporting().setAdminBaseUrl("https://yuheng-admin.internal:8080");
+        properties.getReporting().setAccessKey("ak-1");
+        properties.getReporting().setSecretKey("sk-1");
+        assertThat(properties.isReportingEnabled()).isTrue();
+        properties.validateReporting();
+        assertThat(properties.getApplicationName()).isEqualTo("order-service");
     }
 
     private GatewayOpenApiProperties enabledProperties() {
@@ -60,7 +56,6 @@ class GatewayOpenApiPropertiesTest {
         properties.setEnabled(true);
         properties.setBizCode("trade");
         properties.setApplicationCode("order-service");
-        properties.setResourceUri("https://order-service.example.test");
         properties.setArtifactVersion("1.0.0");
         properties.setBuildId("build-1");
         properties.setPublishedGroups(List.of("orders"));

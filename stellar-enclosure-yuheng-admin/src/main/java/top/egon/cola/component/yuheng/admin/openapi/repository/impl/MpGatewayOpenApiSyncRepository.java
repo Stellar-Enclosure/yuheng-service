@@ -412,7 +412,7 @@ public class MpGatewayOpenApiSyncRepository implements GatewayOpenApiSyncReposit
         Long snapshot = numeric(required(snapshotId, "snapshotId"), "snapshotId");
         String definitionSet = required(definitionSetId, "definitionSetId");
         Objects.requireNonNull(now, "now");
-        Long definitionSetColumn = numeric(definitionSet, "definitionSetId");
+        Long definitionSetColumn = numericDefinitionSet(definitionSet);
         Optional<GatewayOpenApiSyncRecordPO> current = activeRow(syncId);
         if (current.isEmpty()) {
             return false;
@@ -815,5 +815,19 @@ public class MpGatewayOpenApiSyncRepository implements GatewayOpenApiSyncReposit
             );
         }
         return column;
+    }
+
+    private static Long numericDefinitionSet(String opaqueId) {
+        Long direct = columnValue(opaqueId);
+        if (direct != null) {
+            return direct;
+        }
+        if (opaqueId != null && opaqueId.trim().matches("[0-9a-f]{64}")) {
+            String hex = opaqueId.trim().substring(0, 16);
+            return Math.max(1L, Long.parseUnsignedLong(hex, 16) & Long.MAX_VALUE);
+        }
+        throw new IllegalArgumentException(
+                "definitionSetId must be a numeric identifier"
+        );
     }
 }

@@ -215,8 +215,7 @@ class LlmSecurityConfigurationTest {
             factory.registerSingleton("llmProtocolStrategyRegistry", names);
             strategies.forEach(factory::registerSingleton);
         });
-        context.register(LlmSecurityConfiguration.class, IdpSecurityObservationAutoConfiguration.class, FixtureConfiguration.class,
-                top.egon.cola.component.yuheng.openapi.webmvc.GatewayOpenApiWebMvcSecurityAutoConfiguration.class);
+        context.register(LlmSecurityConfiguration.class, IdpSecurityObservationAutoConfiguration.class, FixtureConfiguration.class);
         context.refresh();
         mvc = MockMvcBuilders.webAppContextSetup(context).defaultRequest(get("/").with(request -> {
             request.setLocalPort(SERVICE_PORT); return request;
@@ -377,17 +376,12 @@ class LlmSecurityConfigurationTest {
     }
 
     @Test
-    void explicitlyEnabledOpenApiRetainsItsActualServiceScopeChainBeforeDefaultDeny() throws Exception {
-        assertThat(context.containsBean("gatewayOpenApiWebMvcSecurityFilterChain")).isTrue();
+    void pullModeOpenApiEndpointsRemainUnexposedUnderPurePushMode() throws Exception {
+        assertThat(context.containsBean("gatewayOpenApiWebMvcSecurityFilterChain")).isFalse();
         String path = "/v3/api-docs/yuheng-llm";
-        assertThat(mvc.perform(get(path).secure(false)).andReturn().getResponse().getStatus()).isEqualTo(401);
-        assertThat(mvc.perform(get(path).secure(false).header("Authorization", "Bearer " + token("yuheng:llm:read", true)))
-                .andReturn().getResponse().getStatus()).isEqualTo(403);
-        assertThat(mvc.perform(get(path).secure(false).header("Authorization", "Bearer " + token("yuheng.openapi.read", false)))
-                .andReturn().getResponse().getStatus()).isEqualTo(401); // The existing document policy accepts SERVICE only.
-        // Springdoc's resource is outside this MVC slice; 404 proves the real OpenAPI security chain accepted SERVICE.
+        assertThat(mvc.perform(get(path).secure(false)).andReturn().getResponse().getStatus()).isEqualTo(403);
         assertThat(mvc.perform(get(path).secure(false).header("Authorization", "Bearer " + token("yuheng.openapi.read", true)))
-                .andReturn().getResponse().getStatus()).isEqualTo(404);
+                .andReturn().getResponse().getStatus()).isEqualTo(403);
         assertThat(mvc.perform(get(path).secure(false).with(request -> {
             request.setLocalPort(MANAGEMENT_PORT); return request;
         }).header("Authorization", "Bearer " + token("yuheng.openapi.read", true)))

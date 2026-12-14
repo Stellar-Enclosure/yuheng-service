@@ -9,9 +9,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import top.egon.cola.component.common.id.snowflake.SnowflakeIdGenerator;
 import top.egon.cola.component.yuheng.admin.application.domain.bo.GatewayApplicationBO;
 import top.egon.cola.component.yuheng.admin.application.repository.GatewayApplicationRepository;
 import top.egon.cola.component.yuheng.admin.credential.repository.GatewayCredentialRepository;
@@ -113,6 +115,12 @@ public class GatewayReportHmacFilter extends OncePerRequestFilter {
      */
     private final Clock clock;
 
+    private final boolean bootstrapEnabled;
+
+    private final String bootstrapAccessKey;
+
+    private final String bootstrapSecretKey;
+
     /**
      * 中文说明：保存 signer 对应的状态、依赖或配置值；字段类型为 {@code GatewayRequestSigner}，由 {@code GatewayReportHmacFilter} 在其生命周期内读取或更新。
      * English summary: Holds the state, dependency, or configuration represented by signer; its type is {@code GatewayRequestSigner}, and {@code GatewayReportHmacFilter} reads or updates it during its lifecycle.
@@ -121,18 +129,6 @@ public class GatewayReportHmacFilter extends OncePerRequestFilter {
      */
     private final GatewayRequestSigner signer = new GatewayRequestSigner();
 
-    /**
-     * 中文说明：创建 {@code GatewayReportHmacFilter} 实例，并接收构建该实例所需的依赖或初始数据；构造器参数定义了实例建立时必须满足的输入契约。
-     * English summary: Creates an instance of {@code GatewayReportHmacFilter} from the dependencies or initial data required at construction time; its parameters define the initialization contract.
-     *
-     * 用法 / Usage: 由 Spring 容器、工厂或上层组件调用；/ Call it from the Spring container, a factory, or an enclosing component after validating the supplied dependencies.
-     * @param credentials 参数 credentials；parameter credentials。
-     * @param applications 参数 applications；parameter applications。
-     * @param nonces 参数 nonces；parameter nonces。
-     * @param protector 参数 protector；parameter protector。
-     * @param objectMapper 参数 object映射器；parameter object mapper。
-     * @param allowedSkew 参数 allowedSkew；parameter allowed skew。
-     */
     @Autowired
     public GatewayReportHmacFilter(
             GatewayCredentialRepository credentials,
@@ -141,7 +137,13 @@ public class GatewayReportHmacFilter extends OncePerRequestFilter {
             ObjectProvider<GatewaySecretProtector> protector,
             ObjectMapper objectMapper,
             @Value("${yuheng.admin.hmac.allowed-skew:PT5M}")
-            Duration allowedSkew) {
+            Duration allowedSkew,
+            @Value("${yuheng.admin.reporting.bootstrap.enabled:false}")
+            boolean bootstrapEnabled,
+            @Value("${yuheng.admin.reporting.bootstrap.access-key:}")
+            String bootstrapAccessKey,
+            @Value("${yuheng.admin.reporting.bootstrap.secret-key:}")
+            String bootstrapSecretKey) {
         this(
                 credentials,
                 applications,
@@ -149,23 +151,13 @@ public class GatewayReportHmacFilter extends OncePerRequestFilter {
                 protector.getIfAvailable(),
                 objectMapper,
                 allowedSkew,
-                Clock.systemUTC()
+                Clock.systemUTC(),
+                bootstrapEnabled,
+                bootstrapAccessKey,
+                bootstrapSecretKey
         );
     }
 
-    /**
-     * 中文说明：创建 {@code GatewayReportHmacFilter} 实例，并接收构建该实例所需的依赖或初始数据；构造器参数定义了实例建立时必须满足的输入契约。
-     * English summary: Creates an instance of {@code GatewayReportHmacFilter} from the dependencies or initial data required at construction time; its parameters define the initialization contract.
-     *
-     * 用法 / Usage: 由 Spring 容器、工厂或上层组件调用；/ Call it from the Spring container, a factory, or an enclosing component after validating the supplied dependencies.
-     * @param credentials 参数 credentials；parameter credentials。
-     * @param applications 参数 applications；parameter applications。
-     * @param nonces 参数 nonces；parameter nonces。
-     * @param protector 参数 protector；parameter protector。
-     * @param objectMapper 参数 object映射器；parameter object mapper。
-     * @param allowedSkew 参数 allowedSkew；parameter allowed skew。
-     * @param clock 参数 clock；parameter clock。
-     */
     GatewayReportHmacFilter(
             GatewayCredentialRepository credentials,
             GatewayApplicationRepository applications,
@@ -174,6 +166,31 @@ public class GatewayReportHmacFilter extends OncePerRequestFilter {
             ObjectMapper objectMapper,
             Duration allowedSkew,
             Clock clock) {
+        this(
+                credentials,
+                applications,
+                nonces,
+                protector,
+                objectMapper,
+                allowedSkew,
+                clock,
+                false,
+                "",
+                ""
+        );
+    }
+
+    GatewayReportHmacFilter(
+            GatewayCredentialRepository credentials,
+            GatewayApplicationRepository applications,
+            GatewayHmacNonceRepository nonces,
+            GatewaySecretProtector protector,
+            ObjectMapper objectMapper,
+            Duration allowedSkew,
+            Clock clock,
+            boolean bootstrapEnabled,
+            String bootstrapAccessKey,
+            String bootstrapSecretKey) {
         this.credentials = credentials;
         this.applications = applications;
         this.nonces = nonces;
@@ -181,6 +198,9 @@ public class GatewayReportHmacFilter extends OncePerRequestFilter {
         this.objectMapper = objectMapper;
         this.allowedSkew = allowedSkew;
         this.clock = clock;
+        this.bootstrapEnabled = bootstrapEnabled;
+        this.bootstrapAccessKey = bootstrapAccessKey == null ? "" : bootstrapAccessKey.trim();
+        this.bootstrapSecretKey = bootstrapSecretKey == null ? "" : bootstrapSecretKey.trim();
     }
 
     /**
@@ -261,6 +281,9 @@ public class GatewayReportHmacFilter extends OncePerRequestFilter {
         Instant signedAt = Instant.ofEpochMilli(timestamp);
         if (Duration.between(signedAt, now).abs().compareTo(allowedSkew) > 0) {
             throw failure("YUHENG_REPORT_TIMESTAMP_INVALID");
+        }
+        if (isBootstrapCredential(accessKey)) {
+            return authenticateBootstrap(request, accessKey, timestamp, now);
         }
         top.egon.cola.component.yuheng.admin.credential.domain.bo.GatewayCredentialBO credential =
                 credentials.findByAccessKey(accessKey)
@@ -419,6 +442,110 @@ public class GatewayReportHmacFilter extends OncePerRequestFilter {
      * @param code 参数 code；parameter code。
      * @return 返回 failure 的处理结果；returns the result of the operation.
      */
+    private boolean isBootstrapCredential(String accessKey) {
+        return bootstrapEnabled
+                && !bootstrapAccessKey.isEmpty()
+                && !bootstrapSecretKey.isEmpty()
+                && signer.matches(bootstrapAccessKey, accessKey);
+    }
+
+    private GatewayReportAuthentication authenticateBootstrap(
+            GatewayCachedBodyRequest request,
+            String accessKey,
+            long timestamp,
+            Instant now) {
+        String bizCode = header(request, "X-Yuheng-Biz-Code");
+        String applicationCode = header(request, "X-Yuheng-Application-Code");
+        String env = header(request, "X-Yuheng-Env");
+        String namespace = header(request, "X-Yuheng-Namespace");
+        String nonce = header(request, GatewayRequestSigner.NONCE_HEADER);
+        GatewayCanonicalRequest canonical = new GatewayCanonicalRequest(
+                request.getMethod(),
+                request.getRequestURI(),
+                query(request),
+                timestamp,
+                nonce,
+                request.body
+        );
+        if (!signer.matches(
+                canonical.contentSha256(),
+                header(request, GatewayRequestSigner.CONTENT_SHA256_HEADER)
+        )) {
+            throw failure("YUHENG_REPORT_BODY_DIGEST_INVALID");
+        }
+        if (!signer.matches(
+                signer.sign(canonical, bootstrapSecretKey),
+                header(request, GatewayRequestSigner.SIGNATURE_HEADER)
+        )) {
+            throw failure("YUHENG_REPORT_SIGNATURE_INVALID");
+        }
+        if (!nonces.claim(
+                accessKey,
+                nonce,
+                now.plus(allowedSkew.multipliedBy(2)),
+                now
+        )) {
+            throw new GatewayReportAuthenticationFailure(
+                    409,
+                    "YUHENG_REPORT_REPLAYED"
+            );
+        }
+        GatewayApplicationBO application = resolveOrCreateApplication(
+                bizCode,
+                applicationCode,
+                env,
+                namespace,
+                now
+        );
+        return new GatewayReportAuthentication(
+                application.getId(),
+                application.getBizCode(),
+                application.getApplicationCode(),
+                application.getEnv(),
+                application.getNamespace(),
+                accessKey
+        );
+    }
+
+    private GatewayApplicationBO resolveOrCreateApplication(
+            String bizCode,
+            String applicationCode,
+            String env,
+            String namespace,
+            Instant now) {
+        GatewayApplicationBO existing = applications
+                .findByBizCodeAndApplicationCodeAndEnvAndDeletedFalse(
+                        bizCode,
+                        applicationCode,
+                        env
+                )
+                .orElse(null);
+        if (existing != null) {
+            return existing;
+        }
+        try {
+            return applications.save(new GatewayApplicationBO(
+                    SnowflakeIdGenerator.nextId(),
+                    bizCode,
+                    applicationCode,
+                    applicationCode,
+                    env,
+                    namespace,
+                    "Auto-registered via OpenAPI startup push",
+                    "system:openapi-bootstrap",
+                    now
+            ));
+        } catch (DuplicateKeyException | IllegalStateException raced) {
+            return applications
+                    .findByBizCodeAndApplicationCodeAndEnvAndDeletedFalse(
+                            bizCode,
+                            applicationCode,
+                            env
+                    )
+                    .orElseThrow(() -> failure("YUHENG_REPORT_SCOPE_INVALID"));
+        }
+    }
+
     private GatewayReportAuthenticationFailure failure(String code) {
         return new GatewayReportAuthenticationFailure(401, code);
     }

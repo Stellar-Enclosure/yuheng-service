@@ -74,6 +74,10 @@
         </dependency>
         <dependency>
             <groupId>top.egon</groupId>
+            <artifactId>stellar-enclosure-yuheng-starter-openapi-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>top.egon</groupId>
             <artifactId>stellar-enclosure-component-common-mybatis-plus-sharding-jdbc-ext-spring-boot-starter</artifactId>
         </dependency>
         <dependency>
@@ -102,6 +106,12 @@
         <dependency>
             <groupId>top.egon</groupId>
             <artifactId>stellar-enclosure-component-rpc-tianshu-adapter</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>top.egon</groupId>
+                    <artifactId>stellar-enclosure-tianquan-shoubing-starter</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>io.opentelemetry</groupId>

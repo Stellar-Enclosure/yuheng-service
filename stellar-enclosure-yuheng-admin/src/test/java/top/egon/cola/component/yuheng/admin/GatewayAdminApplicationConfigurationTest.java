@@ -31,7 +31,8 @@ class GatewayAdminApplicationConfigurationTest {
     @Test void publisherRemainsIsolatedFromHttpAdminNativeRpcAndSiRoles(){var properties=load("application-publisher.yml");
         assertThat(properties.getProperty("spring.main.web-application-type")).isEqualTo("none");
         assertThat(properties.getProperty("egon.cola.component.rpc.enabled")).isEqualTo("false");
-        assertThat(properties.getProperty("yuheng.admin.openapi.enabled")).isEqualTo("false");
+        assertThat(properties.getProperty("egon.cola.component.yuheng.openapi.enabled")).isEqualTo("false");
+        assertThat(properties.getProperty("yuheng.admin.reporting.bootstrap.enabled")).isEqualTo("false");
         assertThat(properties.values()).contains("top.egon.cola.component.rpc.tianshu.autoconfigure.DdcRpcAutoConfiguration");
     }
     @Test void actualThinSiArtifactContainsMappingButNoLegacyFactoryOrHttpRegistration(){var loader=getClass().getClassLoader();

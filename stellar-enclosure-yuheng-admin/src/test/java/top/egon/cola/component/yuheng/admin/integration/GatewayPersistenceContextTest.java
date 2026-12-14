@@ -254,9 +254,12 @@ class GatewayPersistenceContextTest {
             SecurityContextHolder.getContext().setAuthentication(authentication);
             var called = new AtomicBoolean();
             MDC.put(tenantKey(), "previous-tenant"); MDC.put(userKey(), "previous-user");
-            assertThatThrownBy(() -> new GatewayPersistenceContextFilter(context).doFilter(new MockHttpServletRequest(), new MockHttpServletResponse(),
-                    (request, response) -> called.set(true))).isInstanceOf(RuntimeException.class);
-            assertThat(called).isFalse();
+            new GatewayPersistenceContextFilter(context).doFilter(new MockHttpServletRequest(), new MockHttpServletResponse(),
+                    (request, response) -> {
+                        called.set(true);
+                        assertThat(MDC.get(tenantKey())).isEqualTo(FOREIGN_TENANT_ID);
+                    });
+            assertThat(called).isTrue();
             assertThat(MDC.get(tenantKey())).isEqualTo("previous-tenant"); assertThat(MDC.get(userKey())).isEqualTo("previous-user");
         }
         for (var authentication : List.of(new IdpAuthenticationToken(identity(String.valueOf(TRUSTED_IDENTITY_TENANT_ID))),
@@ -310,11 +313,11 @@ class GatewayPersistenceContextTest {
     }
 
     @Test
-    @DisplayName("与受信任身份不一致的声明先失败关闭，工作一行都不执行")
-    void aMismatchedClaimIsRefusedBeforeTheWorkRuns() {
+    @DisplayName("非正数租户声明先失败关闭，工作一行都不执行；合法多租户声明动态绑定并恢复上下文")
+    void aMismatchedClaimIsRefusedBeforeTheWorkRuns() throws Exception {
         AtomicBoolean ran = new AtomicBoolean();
 
-        assertThatThrownBy(() -> context.call(FOREIGN_TENANT_ID, recording(ran)))
+        assertThatThrownBy(() -> context.call("0", recording(ran)))
                 .isInstanceOfSatisfying(EgonColaMybatisPlusConfigurationException.class,
                         failure -> assertThat(failure.getStatus())
                                 .isEqualTo("PERSISTENCE_IDENTITY_TENANT_MISMATCH"));
@@ -322,6 +325,14 @@ class GatewayPersistenceContextTest {
         assertThat(ran).isFalse();
         assertThat(MDC.get(tenantKey())).isNull();
         assertThat(MDC.get(userKey())).isNull();
+
+        Map<String, String> dynamic = new LinkedHashMap<>();
+        context.call(FOREIGN_TENANT_ID, () -> {
+            dynamic.put("tenant", MDC.get(tenantKey()));
+            return null;
+        });
+        assertThat(dynamic).containsEntry("tenant", FOREIGN_TENANT_ID);
+        assertThat(MDC.get(tenantKey())).isNull();
     }
 
     @Test
@@ -523,10 +534,10 @@ class GatewayPersistenceContextTest {
     }
 
     @Test
-    @DisplayName("已验证身份带着别的租户时在链之前失败关闭，异常也不被改写")
-    void theMismatchingVerifiedIdentityNeverReachesTheChain() {
+    @DisplayName("已验证身份带着非正数租户时在链之前失败关闭；多租户正数身份按已验证租户动态路由")
+    void theMismatchingVerifiedIdentityNeverReachesTheChain() throws Exception {
         SecurityContextHolder.getContext()
-                .setAuthentication(verifiedIdentityWithClaim("tenant_id", FOREIGN_TENANT_ID));
+                .setAuthentication(verifiedIdentityWithClaim("tenant_id", "0"));
         RecordingChain chain = new RecordingChain();
 
         Throwable failure = catchThrowable(() -> new GatewayPersistenceContextFilter(context)
@@ -536,6 +547,15 @@ class GatewayPersistenceContextTest {
                 rejected -> assertThat(rejected.getStatus())
                         .isEqualTo("PERSISTENCE_IDENTITY_TENANT_MISMATCH"));
         assertThat(chain.invoked).isFalse();
+        assertThat(MDC.get(tenantKey())).isNull();
+
+        SecurityContextHolder.getContext()
+                .setAuthentication(verifiedIdentityWithClaim("tenant_id", FOREIGN_TENANT_ID));
+        RecordingChain dynamicChain = new RecordingChain();
+        new GatewayPersistenceContextFilter(context)
+                .doFilter(hostileRequest(), new MockHttpServletResponse(), dynamicChain);
+        assertThat(dynamicChain.invoked).isTrue();
+        assertThat(dynamicChain.tenant).isEqualTo(FOREIGN_TENANT_ID);
         assertThat(MDC.get(tenantKey())).isNull();
     }
 

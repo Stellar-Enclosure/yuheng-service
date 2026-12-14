@@ -8,11 +8,6 @@ spring:
     name: stellar-enclosure-yuheng-test-webflux-http-provider
   main:
     web-application-type: reactive
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          jwk-set-uri: ${TIANQUAN_SHOUBING_JWK_SET_URI}
   autoconfigure:
     exclude:
       - org.redisson.spring.starter.RedissonAutoConfigurationV4

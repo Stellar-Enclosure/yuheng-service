@@ -12,6 +12,8 @@ import top.egon.cola.component.yuheng.admin.auth.controller.GatewayAuthBootstrap
 import top.egon.cola.component.yuheng.admin.catalog.controller.GatewayCatalogController;
 import top.egon.cola.component.yuheng.admin.credential.controller.GatewayCredentialController;
 import top.egon.cola.component.yuheng.admin.group.controller.GatewayGroupController;
+import top.egon.cola.component.yuheng.admin.mcp.controller.McpMappingPublicationController;
+import top.egon.cola.component.yuheng.admin.mcp.controller.McpMappingSeedController;
 import top.egon.cola.component.yuheng.admin.mcp.controller.McpProtocolInspectorController;
 import top.egon.cola.component.yuheng.admin.mcp.controller.McpServerController;
 import top.egon.cola.component.yuheng.admin.mcp.controller.McpToolAdminController;
@@ -19,6 +21,7 @@ import top.egon.cola.component.yuheng.admin.observability.controller.GatewayObse
 import top.egon.cola.component.yuheng.openapi.annotation.EgonApiCatalog;
 import top.egon.cola.component.yuheng.admin.release.controller.GatewayReleaseController;
 import top.egon.cola.component.yuheng.admin.reporting.controller.openapi.GatewayDefinitionReportController;
+import top.egon.cola.component.yuheng.admin.reporting.controller.openapi.GatewayOpenApiReportController;
 import top.egon.cola.component.yuheng.admin.openapi.controller.GatewayOpenApiController;
 import top.egon.cola.component.yuheng.admin.routing.controller.GatewayDraftController;
 import top.egon.cola.component.yuheng.admin.runtime.controller.GatewayProjectionController;
@@ -42,12 +45,15 @@ class GatewayAdminOpenApiContractTest {
             GatewayCatalogController.class,
             GatewayCredentialController.class,
             GatewayGroupController.class,
+            McpMappingPublicationController.class,
+            McpMappingSeedController.class,
             McpProtocolInspectorController.class,
             McpServerController.class,
             McpToolAdminController.class,
             GatewayObservabilityController.class,
             GatewayReleaseController.class,
             GatewayDefinitionReportController.class,
+            GatewayOpenApiReportController.class,
             GatewayDraftController.class,
             GatewayProjectionController.class,
             GatewayScopeController.class,

@@ -6,11 +6,6 @@ spring:
       preferred-json-mapper: jackson2
   application:
     name: stellar-enclosure-yuheng-test-http-provider
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          jwk-set-uri: ${TIANQUAN_SHOUBING_JWK_SET_URI}
   autoconfigure:
     exclude:
       - org.redisson.spring.starter.RedissonAutoConfigurationV4
