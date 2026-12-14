@@ -44,7 +44,10 @@ public class GatewayAdminExceptionHandler {
 
     @ExceptionHandler(CommonException.class)
     public ResponseEntity<GatewayAdminErrorVO> common(CommonException error) {
-        return ResponseEntity.status(error.getCode()).body(new GatewayAdminErrorVO(
+        int rawCode = error.getCode();
+        HttpStatus resolved = (rawCode >= 100 && rawCode <= 599) ? HttpStatus.resolve(rawCode) : null;
+        int httpStatus = resolved != null ? resolved.value() : HttpStatus.INTERNAL_SERVER_ERROR.value();
+        return ResponseEntity.status(httpStatus).body(new GatewayAdminErrorVO(
                 error.getStatus(),
                 error.getMessage(),
                 null,

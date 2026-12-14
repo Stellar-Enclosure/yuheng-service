@@ -447,7 +447,10 @@ public class GatewayReleaseService {
             var input = new ExposureInput(owner, groupId, releaseId, id, generation, runtime,
                     GatewayProtocol.valueOf(operation.getProtocol()), definition.isExternalAccessible(), canonical, policies, refs);
             CompiledExposure compiled = compiler.compile(input, binding);
-            boolean changed = current != null && (!Objects.equals(current.getContentSha256(), compiled.contentSha256())
+            boolean orphanRelease = current != null && (current.getReleaseId() == null
+                    || releases.find(Long.toString(current.getReleaseId())).isEmpty());
+            boolean changed = current != null && (orphanRelease
+                    || !Objects.equals(current.getContentSha256(), compiled.contentSha256())
                     || !GatewayHttpRouteCompiler.CAPABILITY_PROFILE_ID.equals(current.getCompilerProfileId()));
             if (current != null) {
                 assertFixedBinding(current, compiled);

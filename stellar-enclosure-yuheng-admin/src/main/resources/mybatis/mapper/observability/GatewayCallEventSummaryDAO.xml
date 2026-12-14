@@ -119,7 +119,7 @@
         ON CONFLICT (event_id) DO NOTHING
     </insert>
     <select id="countTraces" resultType="long">
-        SELECT count(*) FROM gateway_call_event_summary
+        SELECT count(*) AS total FROM gateway_call_event_summary
         WHERE deleted_at IS NULL AND <include refid="traceFilter"/>
     </select>
     <select id="selectTracePage" resultMap="GatewayTraceResultMap">
@@ -155,7 +155,7 @@
          deleted = FALSE, with deleted = FALSE restated as deleted_at IS NULL in the MP vocabulary. This cross-table read
          is hosted here so the group module declares no second statement. -->
     <select id="countActiveGroups" resultType="long">
-        SELECT count(*) FROM gateway_group
+        SELECT count(*) AS total FROM gateway_group
         WHERE env = #{env} AND namespace = #{namespace} AND deleted_at IS NULL
     </select>
     <!-- 替代 JdbcGatewayObservabilityRepository.releaseSuccessRate 的旧语句，保留 total/succeeded 两键的

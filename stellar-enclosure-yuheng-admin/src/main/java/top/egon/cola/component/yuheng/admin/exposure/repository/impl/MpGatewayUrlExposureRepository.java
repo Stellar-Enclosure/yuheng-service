@@ -213,7 +213,8 @@ public class MpGatewayUrlExposureRepository implements GatewayUrlExposureReposit
             GatewayUrlExposurePO row = persistence.findOwned(trustedOwner, exposureId);
             if (!matches(row, expectedVersion, expectedGeneration, oldState)) { return false; }
             if (oldState.isTerminal()) { throw new IllegalStateException("WITHDRAWN"); }
-            if (Objects.equals(row.getContentSha256(), contentSha256)
+            if (Objects.equals(row.getReleaseId(), releaseId)
+                    && Objects.equals(row.getContentSha256(), contentSha256)
                     && Objects.equals(row.getCompilerProfileId(), compilerProfileId)) { return true; }
             PublicationDomainVO domain = domain(row);
             persistence.lockPublicationDomain(lockKey(domain));

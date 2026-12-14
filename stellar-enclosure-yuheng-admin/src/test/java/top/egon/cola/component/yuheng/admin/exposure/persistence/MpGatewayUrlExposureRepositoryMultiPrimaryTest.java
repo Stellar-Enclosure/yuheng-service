@@ -7,6 +7,7 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import top.egon.cola.component.common.core.exception.CommonException;
 import top.egon.cola.component.common.mybatis.autoconfigure.EgonColaMybatisPlusProperties;
 import top.egon.cola.component.common.mybatis.routing.EgonColaTransactionWriteTarget;
 import top.egon.cola.component.common.mybatis.sharding.EgonColaShardingProperties;
@@ -22,6 +23,7 @@ import top.egon.cola.component.yuheng.admin.exposure.repository.GatewayUrlExposu
 import top.egon.cola.component.yuheng.admin.exposure.repository.GatewayUrlExposureRepository.PublicationDomainVO;
 import top.egon.cola.component.yuheng.admin.exposure.repository.impl.MpGatewayUrlExposureRepository;
 import top.egon.cola.component.yuheng.admin.exposure.repository.mp.GatewayUrlExposurePersistenceRepository;
+import top.egon.cola.component.yuheng.admin.shared.controller.GatewayAdminExceptionHandler;
 
 import javax.sql.DataSource;
 import java.io.InputStream;
@@ -178,8 +180,18 @@ class MpGatewayUrlExposureRepositoryMultiPrimaryTest {
             String xml = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
             assertThat(xml).contains("CAST(gg.id AS VARCHAR) = a.resource_id");
             assertThat(xml).contains("CAST(r.id AS VARCHAR) = a.release_id");
+            assertThat(xml).contains("SELECT count(*) AS total FROM gateway_audit_log a");
             assertThat(xml).doesNotContain("gg.id = a.resource_id");
             assertThat(xml).doesNotContain("r.id = a.release_id");
         }
+    }
+
+    @Test
+    void exceptionHandlerMapsSixDigitBusinessCodesToHttp500InsteadOfThrowing() {
+        GatewayAdminExceptionHandler handler = new GatewayAdminExceptionHandler();
+        var response = handler.common(new CommonException(500000, "OUTBOX_STORAGE_ERROR", "Failed to enqueue outbox message"));
+        assertThat(response.getStatusCode().value()).isEqualTo(500);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().code()).isEqualTo("OUTBOX_STORAGE_ERROR");
     }
 }

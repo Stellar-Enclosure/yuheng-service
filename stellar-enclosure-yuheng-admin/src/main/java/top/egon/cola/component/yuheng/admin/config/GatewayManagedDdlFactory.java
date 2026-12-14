@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -14,6 +16,12 @@ import java.sql.SQLException;
 import javax.sql.DataSource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.shardingsphere.driver.api.yaml.YamlShardingSphereDataSourceFactory;
+import org.apache.shardingsphere.driver.jdbc.core.datasource.ShardingSphereDataSource;
+import org.apache.shardingsphere.infra.metadata.database.ShardingSphereDatabase;
+import org.apache.shardingsphere.infra.metadata.database.schema.builder.GenericSchemaBuilder;
+import org.apache.shardingsphere.infra.metadata.database.schema.builder.GenericSchemaBuilderMaterial;
+import org.apache.shardingsphere.infra.metadata.database.schema.model.ShardingSphereSchema;
+import org.apache.shardingsphere.mode.manager.ContextManager;
 import org.springframework.beans.factory.annotation.Qualifier;
 import top.egon.cola.component.common.mybatis.ddl.EgonColaDdlManifestBO;
 import top.egon.cola.component.common.mybatis.ddl.EgonColaDdlResult;
@@ -92,7 +100,63 @@ public final class GatewayManagedDdlFactory implements EgonColaShardingDataSourc
     @Override
     public DataSource create(Map<String, DataSource> physical, byte[] yaml) throws Exception {
         byte[] prepared = prepareSchema(physical, yaml);
-        return YamlShardingSphereDataSourceFactory.createDataSource(physical, prepared);
+        DataSource dataSource = YamlShardingSphereDataSourceFactory.createDataSource(physical, prepared);
+        ensureNonDefaultSchemaTablesLoaded(dataSource, shardingProperties);
+        return dataSource;
+    }
+
+    /**
+     * ShardingSphere 5.5 {@code SchemaMetaDataUtils.addOneActualTableDataNode} filters {@code actualDataNodes}
+     * against {@code defaultSchemaName} ("public"). In multi-primary deployments where {@code controlPrimary} does not
+     * host tenant-sharded {@code egon_outbox.egon_cola_outbox_message_t0..tN}, explicitly rebuild any missing
+     * non-default schema tables with {@code defaultSchemaName = table.schema()}.
+     */
+    public static void ensureNonDefaultSchemaTablesLoaded(
+            DataSource dataSource, EgonColaShardingProperties shardingProperties) throws Exception {
+        if (!(dataSource instanceof ShardingSphereDataSource shardingDataSource)
+                || shardingProperties == null
+                || shardingProperties.getTables() == null) {
+            return;
+        }
+        Field cmField = ShardingSphereDataSource.class.getDeclaredField("contextManager");
+        cmField.setAccessible(true);
+        ContextManager contextManager = (ContextManager) cmField.get(shardingDataSource);
+        Field dbNameField = ShardingSphereDataSource.class.getDeclaredField("databaseName");
+        dbNameField.setAccessible(true);
+        String databaseName = (String) dbNameField.get(shardingDataSource);
+        ShardingSphereDatabase database = contextManager.getDatabase(databaseName);
+        if (database == null) {
+            return;
+        }
+        for (Map.Entry<String, EgonColaShardingProperties.TableProperties> entry : shardingProperties.getTables().entrySet()) {
+            String tableName = entry.getKey();
+            EgonColaShardingProperties.TableProperties tableProps = entry.getValue();
+            String schemaName = tableProps == null ? null : tableProps.schema();
+            if (schemaName == null || schemaName.isBlank() || "public".equalsIgnoreCase(schemaName)) {
+                continue;
+            }
+            ShardingSphereSchema existingSchema = database.getSchema(schemaName);
+            if (existingSchema != null && existingSchema.containsTable(tableName)) {
+                continue;
+            }
+            GenericSchemaBuilderMaterial material = new GenericSchemaBuilderMaterial(
+                    database.getResourceMetaData().getStorageUnits(),
+                    database.getRuleMetaData().getRules(),
+                    contextManager.getMetaDataContexts().getMetaData().getProps(),
+                    schemaName);
+            Map<String, ShardingSphereSchema> loaded = GenericSchemaBuilder.build(
+                    Collections.singleton(tableName), database.getProtocolType(), material);
+            ShardingSphereSchema builtSchema = loaded.get(schemaName);
+            if (builtSchema != null && builtSchema.containsTable(tableName)) {
+                if (existingSchema == null) {
+                    database.addSchema(builtSchema);
+                } else {
+                    existingSchema.putTable(builtSchema.getTable(tableName));
+                }
+                log.info("loaded non-default schema table metadata into ShardingSphere: schema={} table={}",
+                        schemaName, tableName);
+            }
+        }
     }
 
     /** Prepares the same schema for a one-shot migration without starting the application or a logical datasource. */

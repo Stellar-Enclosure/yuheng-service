@@ -87,7 +87,7 @@
     </sql>
 
     <select id="countAudits" resultType="long">
-        SELECT count(*) FROM gateway_audit_log a
+        SELECT count(*) AS total FROM gateway_audit_log a
         WHERE a.deleted_at IS NULL AND <include refid="auditFilter"/>
     </select>
     <select id="selectAuditPage" resultMap="GatewayAuditResultMap">
