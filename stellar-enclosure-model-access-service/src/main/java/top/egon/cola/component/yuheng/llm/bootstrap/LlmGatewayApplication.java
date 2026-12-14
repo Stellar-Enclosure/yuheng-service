@@ -1,7 +1,11 @@
 package top.egon.cola.component.yuheng.llm.bootstrap;
 
+import jakarta.validation.Validator;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import top.egon.cola.component.common.core.validation.ValidationUtils;
 
 /**
  * 中文说明：{@code LlmGatewayApplication} 是 LLM 引擎角色的唯一可执行入口，组件扫描范围固定为 {@code llm} 包，
@@ -16,6 +20,12 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class LlmGatewayApplication {
 
     public static final String LLM_PACKAGE = "top.egon.cola.component.yuheng.llm";
+
+    @Bean("yuhengLlmPrimaryValidationUtils")
+    @Primary
+    ValidationUtils yuhengLlmPrimaryValidationUtils(Validator validator) {
+        return new ValidationUtils(validator);
+    }
 
     /**
      * 中文说明：启动 LLM 引擎角色进程。
