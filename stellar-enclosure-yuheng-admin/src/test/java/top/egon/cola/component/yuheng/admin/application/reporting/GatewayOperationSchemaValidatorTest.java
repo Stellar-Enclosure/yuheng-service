@@ -129,6 +129,54 @@ class GatewayOperationSchemaValidatorTest {
         )).hasMessageContaining("required HEADER");
     }
 
+    @Test
+    void acceptsPolymorphicAllOfRequiredPropertiesAndRefPartLocation() {
+        Map<String, Object> polymorphicDefs = Map.of(
+                "ControlBindingVO", Map.of("type", "object"),
+                "LoopControlVO", Map.of(
+                        "required", List.of("condition", "maxIterations"),
+                        "allOf", List.of(
+                                Map.of("$ref", "#/$defs/ControlBindingVO"),
+                                Map.of(
+                                        "type", "object",
+                                        "properties", Map.of(
+                                                "maxIterations", Map.of("type", "integer"),
+                                                "condition", Map.of("type", "object")
+                                        )
+                                )
+                        )
+                ),
+                "UploadOrderPart", Map.of(
+                        "type", "object",
+                        "properties", Map.of("file", Map.of("type", "string", "format", "binary"))
+                )
+        );
+        Map<String, Object> request = Map.of(
+                "$schema", "https://json-schema.org/draft/2020-12/schema",
+                "x-egon-schema-model", "yuheng-operation-request/v2",
+                "type", "object",
+                "properties", Map.of(
+                        "part", Map.of("$ref", "#/$defs/UploadOrderPart")
+                ),
+                "required", List.of("part"),
+                "additionalProperties", false,
+                "$defs", polymorphicDefs
+        );
+        Map<String, Object> response = Map.of(
+                "$schema", "https://json-schema.org/draft/2020-12/schema",
+                "x-egon-schema-model", "yuheng-operation-response/v2",
+                "$ref", "#/$defs/LoopControlVO",
+                "$defs", polymorphicDefs
+        );
+        assertThatCode(() -> validator.validate(
+                "tianji-process-server:http:POST:/api/tianji/v2/process-releases",
+                "HTTP",
+                request,
+                response,
+                Map.of()
+        )).doesNotThrowAnyException();
+    }
+
     private Map<String, Object> requestSchema() {
         return Map.of(
                 "$schema", "https://json-schema.org/draft/2020-12/schema",

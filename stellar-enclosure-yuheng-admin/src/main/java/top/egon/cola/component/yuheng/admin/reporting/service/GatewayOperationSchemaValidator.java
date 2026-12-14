@@ -206,7 +206,7 @@ public final class GatewayOperationSchemaValidator {
             if (!(value instanceof Map<?, ?>)) {
                 throw invalid(identity, "HTTP location group must be an object: " + location);
             }
-            if (!"body".equals(location)) {
+            if (!"body".equals(location) && !"part".equals(location)) {
                 validateObjectRoot(identity + ".requestSchema." + location,
                         cast(value));
             }
@@ -293,11 +293,19 @@ public final class GatewayOperationSchemaValidator {
             }
         }
         if (node.containsKey("required")) {
-            Map<String, Object> properties = map(node.get("properties"));
-            if (properties == null) {
+            Object rawRequired = node.get("required");
+            if (!(rawRequired instanceof List<?> requiredList)) {
+                throw invalid(identity, "required must be an array of strings");
+            }
+            Set<String> propertyNames = effectivePropertyNames(node, root);
+            if (!requiredList.isEmpty() && propertyNames == null) {
                 throw invalid(identity, "required requires properties");
             }
-            requiredNames(identity, node, properties.keySet());
+            requiredNames(
+                    identity,
+                    node,
+                    propertyNames == null ? Set.of() : propertyNames
+            );
         }
         Map<String, Object> properties = map(node.get("properties"));
         if (properties != null) {
@@ -359,6 +367,65 @@ public final class GatewayOperationSchemaValidator {
         }
         validateNode(identity + "." + keyword, child, root, protocol, mcp,
                 state.child());
+    }
+
+    private Set<String> effectivePropertyNames(
+            Map<String, Object> node,
+            Map<String, Object> root) {
+        Set<String> names = new HashSet<>();
+        boolean[] foundProperties = {false};
+        collectEffectivePropertyNames(
+                node,
+                root,
+                new HashSet<>(),
+                names,
+                foundProperties
+        );
+        return foundProperties[0] ? names : null;
+    }
+
+    private void collectEffectivePropertyNames(
+            Map<String, Object> node,
+            Map<String, Object> root,
+            Set<String> visitedRefs,
+            Set<String> names,
+            boolean[] foundProperties) {
+        Map<String, Object> direct = map(node.get("properties"));
+        if (direct != null) {
+            foundProperties[0] = true;
+            names.addAll(direct.keySet());
+        }
+        if (node.get("$ref") instanceof String ref && ref.startsWith("#/$defs/")) {
+            String key = ref.substring("#/$defs/".length());
+            Map<String, Object> definitions = map(root.get("$defs"));
+            if (definitions != null
+                    && !key.isBlank()
+                    && visitedRefs.add(key)
+                    && definitions.get(key) instanceof Map<?, ?> target) {
+                collectEffectivePropertyNames(
+                        cast(target),
+                        root,
+                        visitedRefs,
+                        names,
+                        foundProperties
+                );
+            }
+        }
+        for (String keyword : List.of("allOf", "anyOf", "oneOf")) {
+            if (node.get(keyword) instanceof List<?> branches) {
+                for (Object branch : branches) {
+                    if (branch instanceof Map<?, ?> branchNode) {
+                        collectEffectivePropertyNames(
+                                cast(branchNode),
+                                root,
+                                visitedRefs,
+                                names,
+                                foundProperties
+                        );
+                    }
+                }
+            }
+        }
     }
 
     /**

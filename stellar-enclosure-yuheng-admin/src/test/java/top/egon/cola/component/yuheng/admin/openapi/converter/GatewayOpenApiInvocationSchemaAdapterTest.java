@@ -196,6 +196,28 @@ class GatewayOpenApiInvocationSchemaAdapterTest {
         assertThat(cast(fallback.get("properties"))).containsKey("fallback");
     }
 
+    @Test
+    void prefersConcreteNonJsonMediaTypeOverWildcardFallback() throws Exception {
+        JsonNode root = mapper.readTree("""
+                {"paths":{"/oauth2/token":{"post":{
+                  "requestBody":{"required":true,"content":{
+                    "application/x-www-form-urlencoded":{"schema":{"type":"object","properties":{"grant_type":{"type":"string"}}}},
+                    "*/*":{"schema":{"type":"object"}}
+                  }},
+                  "responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"type":"object","properties":{"access_token":{"type":"string"}}}}}}}
+                }}}}
+                """);
+        JsonNode pathItem = root.path("paths").path("/oauth2/token");
+        Map<String, Object> request = adapter.requestSchema(
+                root,
+                pathItem,
+                pathItem.path("post")
+        );
+        Map<String, Object> properties = cast(request.get("properties"));
+        Map<String, Object> body = cast(properties.get("body"));
+        assertThat(cast(body.get("properties"))).containsKey("grant_type");
+    }
+
     @SuppressWarnings("unchecked")
     private Map<String, Object> cast(Object value) {
         return (Map<String, Object>) value;

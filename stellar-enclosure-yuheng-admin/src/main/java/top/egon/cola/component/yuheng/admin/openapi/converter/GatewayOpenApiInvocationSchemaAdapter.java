@@ -705,10 +705,20 @@ public class GatewayOpenApiInvocationSchemaAdapter {
                     .toList();
         }
         if (candidates.isEmpty()) {
-            if (mediaTypes.size() != 1) {
-                throw invalid(context + " media types are ambiguous");
+            List<String> concrete = mediaTypes.stream()
+                    .filter(value -> !value.contains("*"))
+                    .toList();
+            List<String> fallbackPool = concrete.isEmpty() ? mediaTypes : concrete;
+            if (fallbackPool.size() != 1) {
+                boolean anyMultipart = fallbackPool.stream()
+                        .anyMatch(this::isMultipartMediaType);
+                boolean allMultipart = fallbackPool.stream()
+                        .allMatch(this::isMultipartMediaType);
+                if (anyMultipart != allMultipart) {
+                    throw invalid(context + " media types are ambiguous");
+                }
             }
-            candidates = List.of(mediaTypes.getFirst());
+            candidates = fallbackPool;
         }
         String first = candidates.getFirst();
         JsonNode schema = content.path(first).path("schema");
@@ -720,6 +730,11 @@ public class GatewayOpenApiInvocationSchemaAdapter {
             }
         }
         return new MediaSelection(first, schema);
+    }
+
+    private boolean isMultipartMediaType(String mediaType) {
+        return mediaType != null
+                && mediaType.toLowerCase(Locale.ROOT).startsWith("multipart/");
     }
 
     private String schemaFingerprint(JsonNode root, JsonNode schema) {
