@@ -10,11 +10,15 @@ import top.egon.cola.component.yuheng.admin.application.domain.po.GatewayApplica
 import top.egon.cola.component.yuheng.admin.application.repository.mp.GatewayApplicationPersistenceRepository;
 import top.egon.cola.component.yuheng.admin.catalog.converter.GatewayOperationDefinitionPersistenceConverter;
 import top.egon.cola.component.yuheng.admin.catalog.converter.GatewayOperationPersistenceConverter;
+import top.egon.cola.component.yuheng.admin.catalog.domain.bo.GatewayOperationBO;
+import top.egon.cola.component.yuheng.admin.catalog.domain.bo.GatewayOperationDefinitionBO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayCatalogQueryDTO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.po.GatewayBusinessDomainPO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.po.GatewayEntityDomainPO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.po.GatewayInterfaceGroupPO;
+import top.egon.cola.component.yuheng.admin.catalog.domain.po.GatewayOperationDefinitionRecordPO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.po.GatewayOperationRecordPO;
+import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogExportOperationVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogOperationVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogTreeVO;
 import top.egon.cola.component.yuheng.admin.catalog.repository.mp.GatewayBusinessDomainPersistenceRepository;
@@ -25,7 +29,9 @@ import top.egon.cola.component.yuheng.admin.catalog.repository.mp.GatewayOperati
 import top.egon.cola.component.yuheng.admin.group.repository.mp.GatewayGroupPersistenceRepository;
 import top.egon.cola.component.yuheng.admin.observability.domain.vo.GatewayPageVO;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -44,6 +50,7 @@ class MpGatewayCatalogRepositoryTest {
         TableInfoHelper.initTableInfo(assistant, GatewayEntityDomainPO.class);
         TableInfoHelper.initTableInfo(assistant, GatewayInterfaceGroupPO.class);
         TableInfoHelper.initTableInfo(assistant, GatewayOperationRecordPO.class);
+        TableInfoHelper.initTableInfo(assistant, GatewayOperationDefinitionRecordPO.class);
     }
 
     @Test
@@ -247,5 +254,103 @@ class MpGatewayCatalogRepositoryTest {
         assertThat(page.total()).isZero();
         assertThat(page.items()).isEmpty();
         verify(appRepo, never()).list(any(Wrapper.class));
+    }
+
+    @Test
+    void queryExportOperationsBatchLoadsCurrentDefinitionsAndProviderIdentity() {
+        var operationRepo = mock(GatewayOperationPersistenceRepository.class);
+        var definitionRepo = mock(GatewayOperationDefinitionPersistenceRepository.class);
+        var groupRepo = mock(GatewayInterfaceGroupPersistenceRepository.class);
+        var businessRepo = mock(GatewayBusinessDomainPersistenceRepository.class);
+        var entityRepo = mock(GatewayEntityDomainPersistenceRepository.class);
+        var appRepo = mock(GatewayApplicationPersistenceRepository.class);
+        var opConverter = mock(GatewayOperationPersistenceConverter.class);
+        var defConverter = mock(GatewayOperationDefinitionPersistenceConverter.class);
+
+        GatewayApplicationRecordPO app = GatewayApplicationRecordPO.builder()
+                .id(101L)
+                .bizCode("xingyuan")
+                .applicationCode("yuheng-admin")
+                .displayName("玉衡网关管理")
+                .env("test")
+                .namespace("ziwei-test")
+                .build();
+        GatewayBusinessDomainPO biz = new GatewayBusinessDomainPO();
+        biz.setId(201L);
+        biz.setApplicationId(101L);
+        biz.setCode("xingyuan");
+        biz.setDisplayName("平台治理域");
+        GatewayEntityDomainPO ent = new GatewayEntityDomainPO();
+        ent.setId(301L);
+        ent.setBusinessDomainId(201L);
+        ent.setCode("catalog");
+        ent.setDisplayName("目录实体");
+        GatewayInterfaceGroupPO grp = new GatewayInterfaceGroupPO();
+        grp.setId(401L);
+        grp.setEntityDomainId(301L);
+        grp.setCode("yuheng-admin");
+        grp.setDisplayName("GatewayCatalogController");
+        grp.setSourceType("OPENAPI31");
+
+        GatewayOperationRecordPO op = new GatewayOperationRecordPO();
+        op.setId(501L);
+        op.setApplicationId(101L);
+        op.setInterfaceGroupId(401L);
+        op.setOperationKey("yuheng-admin:http:GET:/api/v1/yuheng/admin/catalog");
+        op.setProtocol("HTTP");
+        op.setMethodIdentity("GET /api/v1/yuheng/admin/catalog");
+        op.setExternalAccessible(true);
+        op.setSourceType("OPENAPI31");
+        op.setLifecycleStatus("ACTIVE");
+        op.setCurrentDefinitionId(901L);
+        op.setRevision(1L);
+
+        GatewayOperationDefinitionRecordPO defRow = new GatewayOperationDefinitionRecordPO();
+        defRow.setId(901L);
+        defRow.setOperationId(501L);
+        defRow.setDefinitionVersion(1L);
+
+        Instant now = Instant.parse("2026-12-15T00:00:00Z");
+        GatewayOperationBO opBo = new GatewayOperationBO(
+                "501", "101", "401", op.getOperationKey(), "HTTP", op.getMethodIdentity(),
+                true, Map.of("serviceName", "yuheng-admin:8080"), "OPENAPI31", "ACTIVE", "901", 1L, now, now);
+        GatewayOperationDefinitionBO defBo = new GatewayOperationDefinitionBO(
+                "901", "501", 1L, "sha", "查询接口目录分页列表", List.of("yuheng-admin"),
+                Map.of("type", "object"), Map.of("type", "object"), List.of(), null,
+                Map.of("httpMethod", "GET", "path", "/api/v1/yuheng/admin/catalog"), true, now, "system");
+
+        when(appRepo.list(any(Wrapper.class))).thenReturn(List.of(app));
+        when(businessRepo.list(any(Wrapper.class))).thenReturn(List.of(biz));
+        when(entityRepo.list(any(Wrapper.class))).thenReturn(List.of(ent));
+        when(groupRepo.list(any(Wrapper.class))).thenReturn(List.of(grp));
+        when(operationRepo.list(any(Wrapper.class))).thenReturn(List.of(op));
+        when(definitionRepo.list(any(Wrapper.class))).thenReturn(List.of(defRow));
+        when(opConverter.toTarget(op)).thenReturn(opBo);
+        when(defConverter.toTarget(defRow)).thenReturn(defBo);
+
+        MpGatewayCatalogRepository repository = new MpGatewayCatalogRepository(
+                operationRepo,
+                definitionRepo,
+                groupRepo,
+                businessRepo,
+                entityRepo,
+                appRepo,
+                mock(GatewayGroupPersistenceRepository.class),
+                opConverter,
+                defConverter);
+
+        List<GatewayCatalogExportOperationVO> exported = repository.queryExportOperations(
+                new GatewayCatalogQueryDTO(
+                        List.of("101"),
+                        List.of("501"),
+                        null, null, null, null, null, null, null, 1, 20));
+
+        assertThat(exported).singleElement().satisfies(entry -> {
+            assertThat(entry.item().id()).isEqualTo("501");
+            assertThat(entry.providerServiceIdentity()).containsEntry("serviceName", "yuheng-admin:8080");
+            assertThat(entry.definition()).isNotNull();
+            assertThat(entry.definition().getSummary()).isEqualTo("查询接口目录分页列表");
+            assertThat(entry.definition().getAttributes()).containsEntry("path", "/api/v1/yuheng/admin/catalog");
+        });
     }
 }

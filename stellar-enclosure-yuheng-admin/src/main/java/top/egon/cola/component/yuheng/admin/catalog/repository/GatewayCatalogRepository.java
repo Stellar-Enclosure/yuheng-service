@@ -6,6 +6,7 @@ import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayCatalogQue
 import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayManualHierarchyDTO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.bo.GatewayOperationDefinitionBO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.bo.GatewayOperationBO;
+import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogExportOperationVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogOperationVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogTreeVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCurrentOperationDefinitionVO;
@@ -52,6 +53,15 @@ public interface GatewayCatalogRepository {
      * @return 应用级目录树列表。
      */
     List<GatewayCatalogTreeVO> queryCatalogTrees(GatewayCatalogQueryDTO query);
+
+    /**
+     * 中文说明：按多选应用 ID、可选操作 ID 列表与统一过滤条件批量读取接口目录文档导出项（含当前生效的出入参 Schema 定义）。
+     * English summary: Batch-loads interface catalog export operations including their current schema definitions across selected applications and filters.
+     *
+     * @param query 查询过滤条件。
+     * @return 文档导出操作列表。
+     */
+    List<GatewayCatalogExportOperationVO> queryExportOperations(GatewayCatalogQueryDTO query);
 
     /**
      * 中文说明：执行 createManualHierarchy 操作；该方法是 {@code GatewayCatalogRepository} 的调用入口，负责根据输入完成对应的运行时、管理面或协议处理。

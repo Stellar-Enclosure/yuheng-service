@@ -6,22 +6,12 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * 中文说明：{@code GatewayCatalogQueryDTO} 是不可变查询参数载体，封装接口目录分页列表与目录树的统一过滤条件（支持多选应用 ID 列表、四维作用域、来源、协议、关键字及分页参数）。
- * English summary: {@code GatewayCatalogQueryDTO} is an immutable query carrier encapsulating unified filter criteria for interface catalog pagination and tree queries.
- *
- * @param applicationIds 多选应用 ID 列表；为空时查询作用域内全部应用。
- * @param bizCode 业务线编码过滤条件。
- * @param namespace 命名空间过滤条件。
- * @param env 环境编码过滤条件。
- * @param appCode 应用编码过滤条件。
- * @param keyword 关键字过滤条件。
- * @param sourceType 来源类型过滤条件（MANUAL / RPC_DESCRIPTOR / OPENAPI31）。
- * @param protocol 协议过滤条件（HTTP / RPC）。
- * @param page 页码（从 1 开始）。
- * @param size 每页大小（1..200）。
+ * 中文说明：{@code GatewayCatalogQueryDTO} 是不可变查询参数载体，封装接口目录分页列表、目录树与文档导出的统一过滤条件（支持多选应用 ID 列表、可选操作 ID 列表、四维作用域、来源、协议、关键字及分页参数）。
+ * English summary: {@code GatewayCatalogQueryDTO} is an immutable query carrier encapsulating unified filter criteria for interface catalog pagination, tree queries, and documentation export.
  */
 public record GatewayCatalogQueryDTO(
         List<String> applicationIds,
+        List<String> operationIds,
         String bizCode,
         String namespace,
         String env,
@@ -33,8 +23,35 @@ public record GatewayCatalogQueryDTO(
         int size
 ) {
 
+    public GatewayCatalogQueryDTO(
+            List<String> applicationIds,
+            String bizCode,
+            String namespace,
+            String env,
+            String appCode,
+            String keyword,
+            String sourceType,
+            String protocol,
+            int page,
+            int size) {
+        this(
+                applicationIds,
+                List.of(),
+                bizCode,
+                namespace,
+                env,
+                appCode,
+                keyword,
+                sourceType,
+                protocol,
+                page,
+                size
+        );
+    }
+
     public GatewayCatalogQueryDTO {
         applicationIds = normalizeList(applicationIds);
+        operationIds = normalizeList(operationIds);
         bizCode = trimToNull(bizCode);
         namespace = trimToNull(namespace);
         env = trimToNull(env);
@@ -48,6 +65,10 @@ public record GatewayCatalogQueryDTO(
 
     public boolean hasApplicationFilter() {
         return !applicationIds.isEmpty();
+    }
+
+    public boolean hasOperationFilter() {
+        return !operationIds.isEmpty();
     }
 
     public String keywordLower() {

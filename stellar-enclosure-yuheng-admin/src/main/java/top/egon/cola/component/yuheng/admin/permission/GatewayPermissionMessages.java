@@ -36,6 +36,7 @@ import top.egon.cola.platform.tianquan.jianshen.contract.permission.annotation.L
 @PermissionMessage(pageCode="gateway.permissions", key="api.gatewayApplication.update", defaultLocale="en-US", defaults=@LocalizedText(locale="en-US", text="gatewayApplication: update"))
 @PermissionMessage(pageCode="gateway.permissions", key="api.gatewayCatalog.catalog", defaultLocale="en-US", defaults=@LocalizedText(locale="en-US", text="gatewayCatalog: catalog"))
 @PermissionMessage(pageCode="gateway.permissions", key="api.gatewayCatalog.trees", defaultLocale="en-US", defaults={@LocalizedText(locale="en-US", text="gatewayCatalog: trees"), @LocalizedText(locale="zh-CN", text="读取接口目录树")})
+@PermissionMessage(pageCode="gateway.permissions", key="api.gatewayCatalog.exportOperations", defaultLocale="en-US", defaults={@LocalizedText(locale="en-US", text="gatewayCatalog: exportOperations"), @LocalizedText(locale="zh-CN", text="导出接口目录文档定义")})
 @PermissionMessage(pageCode="gateway.permissions", key="api.gatewayCatalog.createInterfaceGroup", defaultLocale="en-US", defaults=@LocalizedText(locale="en-US", text="gatewayCatalog: createInterfaceGroup"))
 @PermissionMessage(pageCode="gateway.permissions", key="api.gatewayCatalog.createOperation", defaultLocale="en-US", defaults=@LocalizedText(locale="en-US", text="gatewayCatalog: createOperation"))
 @PermissionMessage(pageCode="gateway.permissions", key="api.gatewayCatalog.deprecate", defaultLocale="en-US", defaults=@LocalizedText(locale="en-US", text="gatewayCatalog: deprecate"))

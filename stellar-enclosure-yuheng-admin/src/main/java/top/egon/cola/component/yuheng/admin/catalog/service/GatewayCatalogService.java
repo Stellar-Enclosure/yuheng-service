@@ -11,6 +11,7 @@ import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayManualDefi
 import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayManualMetadataDTO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayManualOperationDTO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.enums.GatewayCatalogProtocolEnum;
+import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogExportOperationVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogOperationVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogTreeVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayOperationDetailVO;
@@ -136,6 +137,11 @@ public class GatewayCatalogService {
     @Transactional(readOnly = true)
     public List<GatewayCatalogTreeVO> queryCatalogTrees(GatewayCatalogQueryDTO query) {
         return store.queryCatalogTrees(query);
+    }
+
+    @Transactional(readOnly = true)
+    public List<GatewayCatalogExportOperationVO> queryExportOperations(GatewayCatalogQueryDTO query) {
+        return store.queryExportOperations(query);
     }
 
     /**

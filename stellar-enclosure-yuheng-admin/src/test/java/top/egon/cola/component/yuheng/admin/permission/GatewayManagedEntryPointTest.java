@@ -89,7 +89,7 @@ class GatewayManagedEntryPointTest {
                 count++;
             }
         }
-        assertThat(count).isEqualTo(68); verifyNoInteractions(loader);
+        assertThat(count).isEqualTo(69); verifyNoInteractions(loader);
     }
 
     @Test

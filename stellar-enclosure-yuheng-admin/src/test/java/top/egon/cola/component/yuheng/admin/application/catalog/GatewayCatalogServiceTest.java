@@ -203,6 +203,11 @@ class GatewayCatalogServiceTest {
         }
 
         @Override
+        public List<GatewayCatalogExportOperationVO> queryExportOperations(GatewayCatalogQueryDTO query) {
+            return List.of();
+        }
+
+        @Override
         public String createManualHierarchy(
                 String applicationId,
                 GatewayManualHierarchyDTO hierarchy,

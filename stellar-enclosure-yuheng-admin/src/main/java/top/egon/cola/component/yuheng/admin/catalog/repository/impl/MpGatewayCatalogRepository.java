@@ -21,6 +21,7 @@ import top.egon.cola.component.yuheng.admin.catalog.domain.po.GatewayInterfaceGr
 import top.egon.cola.component.yuheng.admin.catalog.domain.po.GatewayOperationDefinitionRecordPO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.po.GatewayOperationRecordPO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayBusinessNodeVO;
+import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogExportOperationVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogOperationVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogTreeVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCurrentOperationDefinitionVO;
@@ -384,6 +385,175 @@ public class MpGatewayCatalogRepository implements GatewayCatalogRepository {
             }
         }
         return List.copyOf(trees);
+    }
+
+    @Override
+    public List<GatewayCatalogExportOperationVO> queryExportOperations(GatewayCatalogQueryDTO query) {
+        List<Long> requestedOperationIds = List.of();
+        if (query.hasOperationFilter()) {
+            requestedOperationIds = parsePositiveLongs(query.operationIds());
+            if (requestedOperationIds.isEmpty()) {
+                return List.of();
+            }
+        }
+        List<GatewayApplicationRecordPO> applications = loadMatchedApplications(query);
+        if (applications.isEmpty()) {
+            return List.of();
+        }
+        List<Long> applicationIds = applications.stream()
+                .map(GatewayApplicationRecordPO::getId)
+                .toList();
+        List<GatewayBusinessDomainPO> businessRows = businessDomainRepository.list(
+                Wrappers.<GatewayBusinessDomainPO>lambdaQuery()
+                        .in(GatewayBusinessDomainPO::getApplicationId, applicationIds)
+                        .orderByAsc(GatewayBusinessDomainPO::getCode, GatewayBusinessDomainPO::getId));
+        if (businessRows.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<GatewayBusinessDomainPO>> businessesByApp = groupBy(
+                businessRows,
+                GatewayBusinessDomainPO::getApplicationId);
+        List<Long> businessIds = businessRows.stream()
+                .map(GatewayBusinessDomainPO::getId)
+                .toList();
+        List<GatewayEntityDomainPO> entityRows = entityDomainRepository.list(
+                Wrappers.<GatewayEntityDomainPO>lambdaQuery()
+                        .in(GatewayEntityDomainPO::getBusinessDomainId, businessIds)
+                        .orderByAsc(GatewayEntityDomainPO::getCode, GatewayEntityDomainPO::getId));
+        if (entityRows.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<GatewayEntityDomainPO>> entitiesByBusiness = groupBy(
+                entityRows,
+                GatewayEntityDomainPO::getBusinessDomainId);
+        List<Long> entityIds = entityRows.stream()
+                .map(GatewayEntityDomainPO::getId)
+                .toList();
+        List<GatewayInterfaceGroupPO> groupRows = interfaceGroupRepository.list(
+                Wrappers.<GatewayInterfaceGroupPO>lambdaQuery()
+                        .in(GatewayInterfaceGroupPO::getEntityDomainId, entityIds)
+                        .orderByAsc(GatewayInterfaceGroupPO::getCode, GatewayInterfaceGroupPO::getId));
+        if (groupRows.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<GatewayInterfaceGroupPO>> groupsByEntity = groupBy(
+                groupRows,
+                GatewayInterfaceGroupPO::getEntityDomainId);
+        List<Long> groupIds = groupRows.stream()
+                .map(GatewayInterfaceGroupPO::getId)
+                .toList();
+        List<GatewayOperationRecordPO> operationRows = operationRepository.list(
+                Wrappers.<GatewayOperationRecordPO>lambdaQuery()
+                        .in(GatewayOperationRecordPO::getInterfaceGroupId, groupIds)
+                        .in(query.hasOperationFilter(), GatewayOperationRecordPO::getId, requestedOperationIds)
+                        .eq(query.protocol() != null, GatewayOperationRecordPO::getProtocol, query.protocol())
+                        .orderByAsc(GatewayOperationRecordPO::getOperationKey, GatewayOperationRecordPO::getId));
+        if (operationRows.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<GatewayOperationRecordPO>> operationsByGroup = groupBy(
+                operationRows,
+                GatewayOperationRecordPO::getInterfaceGroupId);
+
+        List<GatewayCatalogOperationVO> matchedItems = new ArrayList<>();
+        List<GatewayOperationRecordPO> matchedOperations = new ArrayList<>();
+        List<Long> currentDefinitionIds = new ArrayList<>();
+        for (GatewayApplicationRecordPO application : applications) {
+            for (GatewayBusinessDomainPO business : businessesByApp.getOrDefault(application.getId(), List.of())) {
+                for (GatewayEntityDomainPO entity : entitiesByBusiness.getOrDefault(business.getId(), List.of())) {
+                    for (GatewayInterfaceGroupPO group : groupsByEntity.getOrDefault(entity.getId(), List.of())) {
+                        for (GatewayOperationRecordPO operation : operationsByGroup.getOrDefault(group.getId(), List.of())) {
+                            if (!matchesOperation(query, application, business, entity, group, operation)) {
+                                continue;
+                            }
+                            matchedItems.add(new GatewayCatalogOperationVO(
+                                    text(operation.getId()),
+                                    text(application.getId()),
+                                    application.getBizCode(),
+                                    application.getApplicationCode(),
+                                    application.getDisplayName(),
+                                    application.getEnv(),
+                                    application.getNamespace(),
+                                    business.getCode(),
+                                    business.getDisplayName(),
+                                    entity.getCode(),
+                                    entity.getDisplayName(),
+                                    text(group.getId()),
+                                    group.getCode(),
+                                    group.getDisplayName(),
+                                    effectiveSourceType(operation, group),
+                                    operation.getProtocol(),
+                                    operation.getOperationKey(),
+                                    operation.getMethodIdentity(),
+                                    Boolean.TRUE.equals(operation.getExternalAccessible()),
+                                    operation.getLifecycleStatus(),
+                                    operation.getRevision() == null ? 0L : operation.getRevision()
+                            ));
+                            matchedOperations.add(operation);
+                            if (operation.getCurrentDefinitionId() != null) {
+                                currentDefinitionIds.add(operation.getCurrentDefinitionId());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (matchedOperations.isEmpty()) {
+            return List.of();
+        }
+
+        Map<Long, GatewayOperationDefinitionBO> definitionsById = new LinkedHashMap<>();
+        if (!currentDefinitionIds.isEmpty()) {
+            List<Long> uniqueDefIds = currentDefinitionIds.stream().distinct().toList();
+            for (GatewayOperationDefinitionRecordPO row : definitionRepository.list(
+                    Wrappers.<GatewayOperationDefinitionRecordPO>lambdaQuery()
+                            .in(GatewayOperationDefinitionRecordPO::getId, uniqueDefIds))) {
+                GatewayOperationDefinitionBO converted = definitionConverter.toTarget(row);
+                if (row.getId() != null && converted != null) {
+                    definitionsById.put(row.getId(), converted);
+                }
+            }
+        }
+
+        List<Long> fallbackOperationIds = matchedOperations.stream()
+                .filter(op -> op.getCurrentDefinitionId() == null
+                        || !definitionsById.containsKey(op.getCurrentDefinitionId()))
+                .map(GatewayOperationRecordPO::getId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, GatewayOperationDefinitionBO> fallbackDefinitionsByOp = new LinkedHashMap<>();
+        if (!fallbackOperationIds.isEmpty()) {
+            for (GatewayOperationDefinitionRecordPO row : definitionRepository.list(
+                    Wrappers.<GatewayOperationDefinitionRecordPO>lambdaQuery()
+                            .in(GatewayOperationDefinitionRecordPO::getOperationId, fallbackOperationIds)
+                            .orderByDesc(GatewayOperationDefinitionRecordPO::getDefinitionVersion))) {
+                if (row.getOperationId() != null && !fallbackDefinitionsByOp.containsKey(row.getOperationId())) {
+                    GatewayOperationDefinitionBO converted = definitionConverter.toTarget(row);
+                    if (converted != null) {
+                        fallbackDefinitionsByOp.put(row.getOperationId(), converted);
+                    }
+                }
+            }
+        }
+
+        List<GatewayCatalogExportOperationVO> results = new ArrayList<>(matchedOperations.size());
+        for (int index = 0; index < matchedOperations.size(); index++) {
+            GatewayCatalogOperationVO item = matchedItems.get(index);
+            GatewayOperationRecordPO operationRow = matchedOperations.get(index);
+            GatewayOperationBO operationBo = operationConverter.toTarget(operationRow);
+            Map<String, Object> providerIdentity = operationBo != null && operationBo.getProviderServiceIdentity() != null
+                    ? Map.copyOf(operationBo.getProviderServiceIdentity())
+                    : Map.of();
+            GatewayOperationDefinitionBO definitionBo = operationRow.getCurrentDefinitionId() != null
+                    ? definitionsById.get(operationRow.getCurrentDefinitionId())
+                    : null;
+            if (definitionBo == null && operationRow.getId() != null) {
+                definitionBo = fallbackDefinitionsByOp.get(operationRow.getId());
+            }
+            results.add(new GatewayCatalogExportOperationVO(item, providerIdentity, definitionBo));
+        }
+        return List.copyOf(results);
     }
 
     /**

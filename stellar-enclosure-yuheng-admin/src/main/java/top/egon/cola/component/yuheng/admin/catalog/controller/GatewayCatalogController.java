@@ -27,6 +27,7 @@ import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayManualDefi
 import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayManualInterfaceGroupRequestDTO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayManualMetadataRequestDTO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayManualOperationRequestDTO;
+import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogExportOperationVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogOperationVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogResourceCreatedVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogTreeVO;
@@ -129,6 +130,44 @@ public class GatewayCatalogController {
             @RequestParam(required = false) String protocol) {
         return service.queryCatalogTrees(new GatewayCatalogQueryDTO(
                 applicationIds,
+                bizCode,
+                namespace,
+                env,
+                appCode,
+                keyword,
+                sourceType,
+                protocol,
+                1,
+                200
+        ));
+    }
+
+    /**
+     * 中文说明：按 Query 参数批量读取接口目录文档导出定义（包含 URL/方法、提供方标识及出入参 Schema）。
+     * English summary: Batch-loads interface catalog export definitions including URL/method, provider identity, and request/response schemas via query parameters.
+     */
+    @PermissionResource(key = "yuheng.api.gatewayCatalog.exportOperations", type = ResourceType.API,
+            labelPage = "gateway.permissions", labelKey = "api.gatewayCatalog.exportOperations",
+            allowedPrincipals = {PermissionManifest.PrincipalType.USER, PermissionManifest.PrincipalType.SERVICE},
+            oauthScopes = GatewayPermissionCodes.READ)
+    @RequiresPermissions(codes = GatewayPermissionCodes.READ)
+    @Operation(operationId = "admin.gatewayCatalogController.exportOperations")
+    @EgonGatewayPolicy(
+            exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @GetMapping("/catalog/export-operations")
+    public List<GatewayCatalogExportOperationVO> exportOperations(
+            @RequestParam(required = false) List<String> applicationIds,
+            @RequestParam(required = false) List<String> operationIds,
+            @RequestParam(required = false) String bizCode,
+            @RequestParam(required = false) String namespace,
+            @RequestParam(required = false) String env,
+            @RequestParam(required = false) String appCode,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String sourceType,
+            @RequestParam(required = false) String protocol) {
+        return service.queryExportOperations(new GatewayCatalogQueryDTO(
+                applicationIds,
+                operationIds,
                 bizCode,
                 namespace,
                 env,
