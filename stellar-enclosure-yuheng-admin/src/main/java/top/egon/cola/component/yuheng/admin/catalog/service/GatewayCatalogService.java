@@ -6,13 +6,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import top.egon.cola.component.common.id.snowflake.SnowflakeIdGenerator;
+import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayCatalogQueryDTO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayManualDefinitionDTO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayManualMetadataDTO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayManualOperationDTO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.enums.GatewayCatalogProtocolEnum;
+import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogOperationVO;
+import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogTreeVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayOperationDetailVO;
 import top.egon.cola.component.yuheng.admin.catalog.repository.GatewayCatalogRepository;
 import top.egon.cola.component.yuheng.admin.observability.domain.bo.GatewayAuditLogBO;
+import top.egon.cola.component.yuheng.admin.observability.domain.vo.GatewayPageVO;
 import top.egon.cola.component.yuheng.admin.observability.repository.GatewayAuditLogRepository;
 import top.egon.cola.component.yuheng.admin.rule.service.GatewayRuleCanonicalizer;
 import top.egon.cola.component.yuheng.admin.shared.domain.AdminActor;
@@ -122,6 +126,16 @@ public class GatewayCatalogService {
     @Transactional(readOnly = true)
     public top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogTreeVO catalog(String applicationId) {
         return store.loadCatalog(applicationId);
+    }
+
+    @Transactional(readOnly = true)
+    public GatewayPageVO<GatewayCatalogOperationVO> queryOperations(GatewayCatalogQueryDTO query) {
+        return store.queryOperations(query);
+    }
+
+    @Transactional(readOnly = true)
+    public List<GatewayCatalogTreeVO> queryCatalogTrees(GatewayCatalogQueryDTO query) {
+        return store.queryCatalogTrees(query);
     }
 
     /**

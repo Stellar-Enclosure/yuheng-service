@@ -19,16 +19,23 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayCatalogQueryDTO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayManualDefinitionRequestDTO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayManualInterfaceGroupRequestDTO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayManualMetadataRequestDTO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayManualOperationRequestDTO;
+import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogOperationVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogResourceCreatedVO;
+import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogTreeVO;
 import top.egon.cola.component.yuheng.admin.catalog.service.GatewayCatalogService;
+import top.egon.cola.component.yuheng.admin.observability.domain.vo.GatewayPageVO;
 import top.egon.cola.component.yuheng.admin.shared.domain.AdminActor;
 import top.egon.cola.component.yuheng.admin.shared.domain.RequestAuditContext;
+
+import java.util.List;
 
 /**
  * 中文说明：{@code GatewayCatalogController} 是接口控制器，位于当前 Gateway 模块的相关包中，负责网关目录控制器相关的职责与边界。
@@ -61,12 +68,8 @@ public class GatewayCatalogController {
 
 
     /**
-     * 中文说明：执行 目录 操作；该方法是 {@code GatewayCatalogController} 的调用入口，负责根据输入完成对应的运行时、管理面或协议处理。
-     * English summary: Executes the catalog operation; this method is the invocation entry point on {@code GatewayCatalogController} and performs the corresponding runtime, management, or protocol work.
-     *
-     * 用法 / Usage: 调用方式 / Usage: {@code GatewayCatalogController.catalog(...)}。调用方应准备合法参数并处理返回值或异常；/ Call it with valid arguments and handle the return value or exception according to the owning component's lifecycle.
-     * @param applicationId 参数 applicationId；parameter application id。
-     * @return 返回 目录 的处理结果；returns the result of the operation.
+     * 中文说明：分页查询接口目录操作列表；通过 Query 参数支持多选应用、四维作用域、来源、协议、关键字与分页。
+     * English summary: Queries paginated interface catalog operations via query parameters supporting multi-selected applications, scope filters, source type, protocol, keyword, and pagination.
      */
     @PermissionResource(key = "yuheng.api.gatewayCatalog.catalog", type = ResourceType.API,
             labelPage = "gateway.permissions", labelKey = "api.gatewayCatalog.catalog",
@@ -76,10 +79,66 @@ public class GatewayCatalogController {
     @Operation(operationId = "admin.gatewayCatalogController.catalog")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
-    @GetMapping("/applications/{applicationId}/catalog")
-    public top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogTreeVO catalog(
-            @PathVariable String applicationId) {
-        return service.catalog(applicationId);
+    @GetMapping("/catalog")
+    public GatewayPageVO<GatewayCatalogOperationVO> catalog(
+            @RequestParam(required = false) List<String> applicationIds,
+            @RequestParam(required = false) String bizCode,
+            @RequestParam(required = false) String namespace,
+            @RequestParam(required = false) String env,
+            @RequestParam(required = false) String appCode,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String sourceType,
+            @RequestParam(required = false) String protocol,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return service.queryOperations(new GatewayCatalogQueryDTO(
+                applicationIds,
+                bizCode,
+                namespace,
+                env,
+                appCode,
+                keyword,
+                sourceType,
+                protocol,
+                page,
+                size
+        ));
+    }
+
+    /**
+     * 中文说明：按 Query 参数查询接口目录树列表，支持多选应用与统一过滤条件。
+     * English summary: Queries interface catalog trees via query parameters supporting multi-selected applications and unified filter criteria.
+     */
+    @PermissionResource(key = "yuheng.api.gatewayCatalog.trees", type = ResourceType.API,
+            labelPage = "gateway.permissions", labelKey = "api.gatewayCatalog.trees",
+            allowedPrincipals = {PermissionManifest.PrincipalType.USER, PermissionManifest.PrincipalType.SERVICE},
+            oauthScopes = GatewayPermissionCodes.READ)
+    @RequiresPermissions(codes = GatewayPermissionCodes.READ)
+    @Operation(operationId = "admin.gatewayCatalogController.trees")
+    @EgonGatewayPolicy(
+            exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @GetMapping("/catalog/trees")
+    public List<GatewayCatalogTreeVO> trees(
+            @RequestParam(required = false) List<String> applicationIds,
+            @RequestParam(required = false) String bizCode,
+            @RequestParam(required = false) String namespace,
+            @RequestParam(required = false) String env,
+            @RequestParam(required = false) String appCode,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String sourceType,
+            @RequestParam(required = false) String protocol) {
+        return service.queryCatalogTrees(new GatewayCatalogQueryDTO(
+                applicationIds,
+                bizCode,
+                namespace,
+                env,
+                appCode,
+                keyword,
+                sourceType,
+                protocol,
+                1,
+                200
+        ));
     }
 
     /**

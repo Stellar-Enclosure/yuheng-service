@@ -77,8 +77,12 @@ public final class GatewayAdminTestClient {
 
     public JsonNode applicationCatalog(String applicationId)
             throws IOException, InterruptedException {
-        return get(API + "/applications/" + segment(applicationId)
-                + "/catalog");
+        return get(API + "/catalog?applicationIds=" + query(applicationId));
+    }
+
+    public JsonNode catalogTrees(String applicationId)
+            throws IOException, InterruptedException {
+        return get(API + "/catalog/trees?applicationIds=" + query(applicationId));
     }
 
     public JsonNode createManualInterfaceGroup(

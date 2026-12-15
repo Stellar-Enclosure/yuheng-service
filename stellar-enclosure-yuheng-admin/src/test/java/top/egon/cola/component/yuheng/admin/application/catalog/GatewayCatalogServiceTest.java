@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import top.egon.cola.component.common.id.snowflake.SnowflakeIdGenerator;
 import top.egon.cola.component.yuheng.admin.shared.domain.RequestAuditContext;
 import top.egon.cola.component.yuheng.admin.shared.domain.AdminActor;
+import top.egon.cola.component.yuheng.admin.observability.domain.vo.GatewayPageVO;
 import top.egon.cola.component.yuheng.admin.observability.repository.GatewayAuditLogRepository;
 import top.egon.cola.component.yuheng.admin.catalog.repository.*;
 import top.egon.cola.component.yuheng.admin.catalog.domain.dto.*;
@@ -187,6 +188,18 @@ class GatewayCatalogServiceTest {
         @Override
         public GatewayCatalogTreeVO loadCatalog(String applicationId) {
             return new GatewayCatalogTreeVO(applicationId, List.of());
+        }
+
+        @Override
+        public GatewayPageVO<GatewayCatalogOperationVO> queryOperations(GatewayCatalogQueryDTO query) {
+            return new GatewayPageVO<>(List.of(), query.page(), query.size(), 0L);
+        }
+
+        @Override
+        public List<GatewayCatalogTreeVO> queryCatalogTrees(GatewayCatalogQueryDTO query) {
+            return query.applicationIds().stream()
+                    .map(id -> new GatewayCatalogTreeVO(id, List.of()))
+                    .toList();
         }
 
         @Override

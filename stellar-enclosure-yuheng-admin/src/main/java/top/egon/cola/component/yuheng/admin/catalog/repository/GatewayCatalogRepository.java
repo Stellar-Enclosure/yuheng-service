@@ -2,12 +2,15 @@ package top.egon.cola.component.yuheng.admin.catalog.repository;
 
 
 import org.springframework.validation.annotation.Validated;
+import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayCatalogQueryDTO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayManualHierarchyDTO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.bo.GatewayOperationDefinitionBO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.bo.GatewayOperationBO;
+import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogOperationVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogTreeVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCurrentOperationDefinitionVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayInterfaceGroupScopeVO;
+import top.egon.cola.component.yuheng.admin.observability.domain.vo.GatewayPageVO;
 
 import java.time.Instant;
 import java.util.List;
@@ -31,6 +34,24 @@ public interface GatewayCatalogRepository {
      * @return 返回 load目录 的处理结果；returns the result of the operation.
      */
     GatewayCatalogTreeVO loadCatalog(String applicationId);
+
+    /**
+     * 中文说明：按多选应用 ID 与作用域/关键字/来源/协议过滤条件分页查询接口目录操作列表。
+     * English summary: Queries paginated interface catalog operations across zero, one, or multiple selected applications and filter criteria.
+     *
+     * @param query 查询与分页条件。
+     * @return 分页操作列表。
+     */
+    GatewayPageVO<GatewayCatalogOperationVO> queryOperations(GatewayCatalogQueryDTO query);
+
+    /**
+     * 中文说明：按多选应用 ID 与作用域/关键字/来源/协议过滤条件查询接口目录树列表。
+     * English summary: Queries interface catalog trees across zero, one, or multiple selected applications and filter criteria.
+     *
+     * @param query 查询过滤条件。
+     * @return 应用级目录树列表。
+     */
+    List<GatewayCatalogTreeVO> queryCatalogTrees(GatewayCatalogQueryDTO query);
 
     /**
      * 中文说明：执行 createManualHierarchy 操作；该方法是 {@code GatewayCatalogRepository} 的调用入口，负责根据输入完成对应的运行时、管理面或协议处理。

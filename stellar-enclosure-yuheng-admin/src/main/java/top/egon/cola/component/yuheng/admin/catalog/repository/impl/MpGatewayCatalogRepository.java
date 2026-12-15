@@ -13,14 +13,19 @@ import top.egon.cola.component.yuheng.admin.catalog.converter.GatewayOperationDe
 import top.egon.cola.component.yuheng.admin.catalog.converter.GatewayOperationPersistenceConverter;
 import top.egon.cola.component.yuheng.admin.catalog.domain.bo.GatewayOperationBO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.bo.GatewayOperationDefinitionBO;
+import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayCatalogQueryDTO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.dto.GatewayManualHierarchyDTO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.po.GatewayBusinessDomainPO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.po.GatewayEntityDomainPO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.po.GatewayInterfaceGroupPO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.po.GatewayOperationDefinitionRecordPO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.po.GatewayOperationRecordPO;
+import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayBusinessNodeVO;
+import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogOperationVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCatalogTreeVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayCurrentOperationDefinitionVO;
+import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayEntityNodeVO;
+import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayInterfaceGroupNodeVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayInterfaceGroupScopeVO;
 import top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayOperationNodeVO;
 import top.egon.cola.component.yuheng.admin.catalog.repository.GatewayCatalogRepository;
@@ -31,12 +36,14 @@ import top.egon.cola.component.yuheng.admin.catalog.repository.mp.GatewayOperati
 import top.egon.cola.component.yuheng.admin.catalog.repository.mp.GatewayOperationPersistenceRepository;
 import top.egon.cola.component.yuheng.admin.group.domain.po.GatewayGroupRecordPO;
 import top.egon.cola.component.yuheng.admin.group.repository.mp.GatewayGroupPersistenceRepository;
+import top.egon.cola.component.yuheng.admin.observability.domain.vo.GatewayPageVO;
 import top.egon.cola.component.yuheng.admin.shared.domain.exception.GatewayAdminNotFoundException;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -152,6 +159,231 @@ public class MpGatewayCatalogRepository implements GatewayCatalogRepository {
                         .map(GatewayCatalogMutableBusiness::freeze)
                         .toList()
         );
+    }
+
+    @Override
+    public GatewayPageVO<GatewayCatalogOperationVO> queryOperations(GatewayCatalogQueryDTO query) {
+        List<GatewayApplicationRecordPO> applications = loadMatchedApplications(query);
+        if (applications.isEmpty()) {
+            return new GatewayPageVO<>(List.of(), query.page(), query.size(), 0L);
+        }
+        List<Long> applicationIds = applications.stream()
+                .map(GatewayApplicationRecordPO::getId)
+                .toList();
+        List<GatewayBusinessDomainPO> businessRows = businessDomainRepository.list(
+                Wrappers.<GatewayBusinessDomainPO>lambdaQuery()
+                        .in(GatewayBusinessDomainPO::getApplicationId, applicationIds)
+                        .orderByAsc(GatewayBusinessDomainPO::getCode, GatewayBusinessDomainPO::getId));
+        if (businessRows.isEmpty()) {
+            return new GatewayPageVO<>(List.of(), query.page(), query.size(), 0L);
+        }
+        Map<Long, List<GatewayBusinessDomainPO>> businessesByApp = groupBy(
+                businessRows,
+                GatewayBusinessDomainPO::getApplicationId);
+        List<Long> businessIds = businessRows.stream()
+                .map(GatewayBusinessDomainPO::getId)
+                .toList();
+        List<GatewayEntityDomainPO> entityRows = entityDomainRepository.list(
+                Wrappers.<GatewayEntityDomainPO>lambdaQuery()
+                        .in(GatewayEntityDomainPO::getBusinessDomainId, businessIds)
+                        .orderByAsc(GatewayEntityDomainPO::getCode, GatewayEntityDomainPO::getId));
+        if (entityRows.isEmpty()) {
+            return new GatewayPageVO<>(List.of(), query.page(), query.size(), 0L);
+        }
+        Map<Long, List<GatewayEntityDomainPO>> entitiesByBusiness = groupBy(
+                entityRows,
+                GatewayEntityDomainPO::getBusinessDomainId);
+        List<Long> entityIds = entityRows.stream()
+                .map(GatewayEntityDomainPO::getId)
+                .toList();
+        List<GatewayInterfaceGroupPO> groupRows = interfaceGroupRepository.list(
+                Wrappers.<GatewayInterfaceGroupPO>lambdaQuery()
+                        .in(GatewayInterfaceGroupPO::getEntityDomainId, entityIds)
+                        .orderByAsc(GatewayInterfaceGroupPO::getCode, GatewayInterfaceGroupPO::getId));
+        if (groupRows.isEmpty()) {
+            return new GatewayPageVO<>(List.of(), query.page(), query.size(), 0L);
+        }
+        Map<Long, List<GatewayInterfaceGroupPO>> groupsByEntity = groupBy(
+                groupRows,
+                GatewayInterfaceGroupPO::getEntityDomainId);
+        List<Long> groupIds = groupRows.stream()
+                .map(GatewayInterfaceGroupPO::getId)
+                .toList();
+        List<GatewayOperationRecordPO> operationRows = operationRepository.list(
+                Wrappers.<GatewayOperationRecordPO>lambdaQuery()
+                        .in(GatewayOperationRecordPO::getInterfaceGroupId, groupIds)
+                        .eq(query.protocol() != null, GatewayOperationRecordPO::getProtocol, query.protocol())
+                        .orderByAsc(GatewayOperationRecordPO::getOperationKey, GatewayOperationRecordPO::getId));
+        if (operationRows.isEmpty()) {
+            return new GatewayPageVO<>(List.of(), query.page(), query.size(), 0L);
+        }
+        Map<Long, List<GatewayOperationRecordPO>> operationsByGroup = groupBy(
+                operationRows,
+                GatewayOperationRecordPO::getInterfaceGroupId);
+
+        List<GatewayCatalogOperationVO> matched = new ArrayList<>();
+        for (GatewayApplicationRecordPO application : applications) {
+            for (GatewayBusinessDomainPO business : businessesByApp.getOrDefault(application.getId(), List.of())) {
+                for (GatewayEntityDomainPO entity : entitiesByBusiness.getOrDefault(business.getId(), List.of())) {
+                    for (GatewayInterfaceGroupPO group : groupsByEntity.getOrDefault(entity.getId(), List.of())) {
+                        for (GatewayOperationRecordPO operation : operationsByGroup.getOrDefault(group.getId(), List.of())) {
+                            if (!matchesOperation(query, application, business, entity, group, operation)) {
+                                continue;
+                            }
+                            matched.add(new GatewayCatalogOperationVO(
+                                    text(operation.getId()),
+                                    text(application.getId()),
+                                    application.getBizCode(),
+                                    application.getApplicationCode(),
+                                    application.getDisplayName(),
+                                    application.getEnv(),
+                                    application.getNamespace(),
+                                    business.getCode(),
+                                    business.getDisplayName(),
+                                    entity.getCode(),
+                                    entity.getDisplayName(),
+                                    text(group.getId()),
+                                    group.getCode(),
+                                    group.getDisplayName(),
+                                    effectiveSourceType(operation, group),
+                                    operation.getProtocol(),
+                                    operation.getOperationKey(),
+                                    operation.getMethodIdentity(),
+                                    Boolean.TRUE.equals(operation.getExternalAccessible()),
+                                    operation.getLifecycleStatus(),
+                                    operation.getRevision() == null ? 0L : operation.getRevision()
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        long total = matched.size();
+        int fromIndex = Math.min(matched.size(), (query.page() - 1) * query.size());
+        int toIndex = Math.min(matched.size(), fromIndex + query.size());
+        return new GatewayPageVO<>(matched.subList(fromIndex, toIndex), query.page(), query.size(), total);
+    }
+
+    @Override
+    public List<GatewayCatalogTreeVO> queryCatalogTrees(GatewayCatalogQueryDTO query) {
+        List<GatewayApplicationRecordPO> applications = loadMatchedApplications(query);
+        if (applications.isEmpty()) {
+            return List.of();
+        }
+        List<Long> applicationIds = applications.stream()
+                .map(GatewayApplicationRecordPO::getId)
+                .toList();
+        List<GatewayBusinessDomainPO> businessRows = businessDomainRepository.list(
+                Wrappers.<GatewayBusinessDomainPO>lambdaQuery()
+                        .in(GatewayBusinessDomainPO::getApplicationId, applicationIds)
+                        .orderByAsc(GatewayBusinessDomainPO::getCode, GatewayBusinessDomainPO::getId));
+        Map<Long, List<GatewayBusinessDomainPO>> businessesByApp = groupBy(
+                businessRows,
+                GatewayBusinessDomainPO::getApplicationId);
+        List<Long> businessIds = businessRows.stream()
+                .map(GatewayBusinessDomainPO::getId)
+                .toList();
+        List<GatewayEntityDomainPO> entityRows = businessIds.isEmpty()
+                ? List.of()
+                : entityDomainRepository.list(
+                        Wrappers.<GatewayEntityDomainPO>lambdaQuery()
+                                .in(GatewayEntityDomainPO::getBusinessDomainId, businessIds)
+                                .orderByAsc(GatewayEntityDomainPO::getCode, GatewayEntityDomainPO::getId));
+        Map<Long, List<GatewayEntityDomainPO>> entitiesByBusiness = groupBy(
+                entityRows,
+                GatewayEntityDomainPO::getBusinessDomainId);
+        List<Long> entityIds = entityRows.stream()
+                .map(GatewayEntityDomainPO::getId)
+                .toList();
+        List<GatewayInterfaceGroupPO> groupRows = entityIds.isEmpty()
+                ? List.of()
+                : interfaceGroupRepository.list(
+                        Wrappers.<GatewayInterfaceGroupPO>lambdaQuery()
+                                .in(GatewayInterfaceGroupPO::getEntityDomainId, entityIds)
+                                .orderByAsc(GatewayInterfaceGroupPO::getCode, GatewayInterfaceGroupPO::getId));
+        Map<Long, List<GatewayInterfaceGroupPO>> groupsByEntity = groupBy(
+                groupRows,
+                GatewayInterfaceGroupPO::getEntityDomainId);
+        List<Long> groupIds = groupRows.stream()
+                .map(GatewayInterfaceGroupPO::getId)
+                .toList();
+        List<GatewayOperationRecordPO> operationRows = groupIds.isEmpty()
+                ? List.of()
+                : operationRepository.list(
+                        Wrappers.<GatewayOperationRecordPO>lambdaQuery()
+                                .in(GatewayOperationRecordPO::getInterfaceGroupId, groupIds)
+                                .eq(query.protocol() != null, GatewayOperationRecordPO::getProtocol, query.protocol())
+                                .orderByAsc(GatewayOperationRecordPO::getOperationKey, GatewayOperationRecordPO::getId));
+        Map<Long, List<GatewayOperationRecordPO>> operationsByGroup = groupBy(
+                operationRows,
+                GatewayOperationRecordPO::getInterfaceGroupId);
+
+        boolean pruneEmptyGroups = query.keywordLower() != null || query.protocol() != null;
+        boolean hasContentFilter = pruneEmptyGroups || query.sourceType() != null;
+        List<GatewayCatalogTreeVO> trees = new ArrayList<>();
+        for (GatewayApplicationRecordPO application : applications) {
+            List<GatewayBusinessNodeVO> businessNodes = new ArrayList<>();
+            for (GatewayBusinessDomainPO business : businessesByApp.getOrDefault(application.getId(), List.of())) {
+                List<GatewayEntityNodeVO> entityNodes = new ArrayList<>();
+                for (GatewayEntityDomainPO entity : entitiesByBusiness.getOrDefault(business.getId(), List.of())) {
+                    List<GatewayInterfaceGroupNodeVO> groupNodes = new ArrayList<>();
+                    for (GatewayInterfaceGroupPO group : groupsByEntity.getOrDefault(entity.getId(), List.of())) {
+                        List<GatewayOperationNodeVO> operationNodes = new ArrayList<>();
+                        for (GatewayOperationRecordPO operation : operationsByGroup.getOrDefault(group.getId(), List.of())) {
+                            if (!matchesOperation(query, application, business, entity, group, operation)) {
+                                continue;
+                            }
+                            operationNodes.add(new GatewayOperationNodeVO(
+                                    text(operation.getId()),
+                                    operation.getOperationKey(),
+                                    operation.getProtocol(),
+                                    operation.getMethodIdentity(),
+                                    Boolean.TRUE.equals(operation.getExternalAccessible()),
+                                    operation.getLifecycleStatus(),
+                                    effectiveSourceType(operation, group),
+                                    operation.getRevision() == null ? 0L : operation.getRevision()
+                            ));
+                        }
+                        if (operationNodes.isEmpty()) {
+                            if (pruneEmptyGroups) {
+                                continue;
+                            }
+                            if (query.sourceType() != null && !query.sourceType().equalsIgnoreCase(group.getSourceType())) {
+                                continue;
+                            }
+                        }
+                        groupNodes.add(new GatewayInterfaceGroupNodeVO(
+                                text(group.getId()),
+                                group.getCode(),
+                                group.getDisplayName(),
+                                group.getSourceType(),
+                                group.getClassName(),
+                                List.copyOf(operationNodes)
+                        ));
+                    }
+                    if (!groupNodes.isEmpty() || !hasContentFilter) {
+                        entityNodes.add(new GatewayEntityNodeVO(
+                                text(entity.getId()),
+                                entity.getCode(),
+                                entity.getDisplayName(),
+                                List.copyOf(groupNodes)
+                        ));
+                    }
+                }
+                if (!entityNodes.isEmpty() || !hasContentFilter) {
+                    businessNodes.add(new GatewayBusinessNodeVO(
+                            text(business.getId()),
+                            business.getCode(),
+                            business.getDisplayName(),
+                            List.copyOf(entityNodes)
+                    ));
+                }
+            }
+            if (!businessNodes.isEmpty() || !hasContentFilter) {
+                trees.add(new GatewayCatalogTreeVO(text(application.getId()), List.copyOf(businessNodes)));
+            }
+        }
+        return List.copyOf(trees);
     }
 
     /**
@@ -500,6 +732,102 @@ public class MpGatewayCatalogRepository implements GatewayCatalogRepository {
      */
     private static String text(Long value) {
         return value == null ? null : String.valueOf(value);
+    }
+
+    private List<GatewayApplicationRecordPO> loadMatchedApplications(GatewayCatalogQueryDTO query) {
+        List<Long> requestedIds = List.of();
+        if (query.hasApplicationFilter()) {
+            requestedIds = parsePositiveLongs(query.applicationIds());
+            if (requestedIds.isEmpty()) {
+                return List.of();
+            }
+        }
+        return applicationRepository.list(
+                Wrappers.<GatewayApplicationRecordPO>lambdaQuery()
+                        .in(query.hasApplicationFilter(), GatewayApplicationRecordPO::getId, requestedIds)
+                        .eq(query.bizCode() != null, GatewayApplicationRecordPO::getBizCode, query.bizCode())
+                        .eq(query.namespace() != null, GatewayApplicationRecordPO::getNamespace, query.namespace())
+                        .eq(query.env() != null, GatewayApplicationRecordPO::getEnv, query.env())
+                        .eq(query.appCode() != null, GatewayApplicationRecordPO::getApplicationCode, query.appCode())
+                        .orderByAsc(
+                                GatewayApplicationRecordPO::getBizCode,
+                                GatewayApplicationRecordPO::getApplicationCode,
+                                GatewayApplicationRecordPO::getEnv,
+                                GatewayApplicationRecordPO::getNamespace,
+                                GatewayApplicationRecordPO::getId));
+    }
+
+    private static List<Long> parsePositiveLongs(List<String> rawValues) {
+        List<Long> parsed = new ArrayList<>();
+        for (String raw : rawValues) {
+            try {
+                long value = Long.parseLong(raw);
+                if (value > 0L) {
+                    parsed.add(value);
+                }
+            } catch (NumberFormatException ignored) {
+                // Ignore non-numeric query values so invalid filter input yields empty matches instead of HTTP 500
+            }
+        }
+        return List.copyOf(parsed);
+    }
+
+    private static <T> Map<Long, List<T>> groupBy(
+            List<T> rows,
+            java.util.function.Function<T, Long> keyExtractor) {
+        Map<Long, List<T>> grouped = new LinkedHashMap<>();
+        for (T row : rows) {
+            Long key = keyExtractor.apply(row);
+            if (key != null) {
+                grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(row);
+            }
+        }
+        return grouped;
+    }
+
+    private static String effectiveSourceType(
+            GatewayOperationRecordPO operationRow,
+            GatewayInterfaceGroupPO groupRow) {
+        String operationSource = operationRow.getSourceType();
+        if (operationSource != null && !operationSource.isBlank()) {
+            return operationSource;
+        }
+        return groupRow.getSourceType();
+    }
+
+    private static boolean matchesOperation(
+            GatewayCatalogQueryDTO query,
+            GatewayApplicationRecordPO application,
+            GatewayBusinessDomainPO business,
+            GatewayEntityDomainPO entity,
+            GatewayInterfaceGroupPO group,
+            GatewayOperationRecordPO operation) {
+        String sourceType = effectiveSourceType(operation, group);
+        if (query.sourceType() != null && !query.sourceType().equalsIgnoreCase(sourceType)) {
+            return false;
+        }
+        if (query.protocol() != null && !query.protocol().equalsIgnoreCase(operation.getProtocol())) {
+            return false;
+        }
+        String keywordLower = query.keywordLower();
+        if (keywordLower == null) {
+            return true;
+        }
+        return containsLower(application.getBizCode(), keywordLower)
+                || containsLower(application.getApplicationCode(), keywordLower)
+                || containsLower(application.getDisplayName(), keywordLower)
+                || containsLower(business.getCode(), keywordLower)
+                || containsLower(business.getDisplayName(), keywordLower)
+                || containsLower(entity.getCode(), keywordLower)
+                || containsLower(entity.getDisplayName(), keywordLower)
+                || containsLower(group.getCode(), keywordLower)
+                || containsLower(group.getDisplayName(), keywordLower)
+                || containsLower(operation.getOperationKey(), keywordLower)
+                || containsLower(operation.getMethodIdentity(), keywordLower);
+    }
+
+    private static boolean containsLower(String candidate, String keywordLower) {
+        return candidate != null && candidate.toLowerCase(Locale.ROOT).contains(keywordLower);
     }
 
 }
