@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import top.egon.cola.component.yuheng.admin.mcp.service.McpControlPlaneService;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScope;
 
 import java.util.List;
 
@@ -41,6 +42,7 @@ import java.util.List;
         entityDomainCode = "yuheng-admin",
         entityDomainName = "Gateway Admin 管理实体域",
         interfaceGroupCode = "yuheng-admin")
+@TianquanDataScope(menu = "yuheng.page.mcp.servers")
 public class McpServerController {
 
     /**

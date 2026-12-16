@@ -37,6 +37,7 @@ import top.egon.cola.component.yuheng.admin.shared.domain.AdminActor;
 import top.egon.cola.component.yuheng.admin.shared.domain.RequestAuditContext;
 import top.egon.cola.component.yuheng.openapi.annotation.EgonApiCatalog;
 import top.egon.cola.component.yuheng.openapi.annotation.EgonGatewayPolicy;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScope;
 
 /**
  * 中文说明：{@code LlmConfigurationController} 是原业务 Spec §9.2.4–§9.2.7（API-004–007）的接口控制器，
@@ -109,6 +110,7 @@ public class LlmConfigurationController {
     @Operation(operationId = "listLlmChannels")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.llm.configuration")
     @GetMapping("/channels")
     public LlmPageVO<LlmChannelVO> listLlmChannels(
             @RequestParam(defaultValue = "1") int page,
@@ -141,6 +143,7 @@ public class LlmConfigurationController {
     @Operation(operationId = "replaceLlmChannel")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.llm.configuration", mode = TianquanDataScope.Mode.WRITE)
     @PutMapping("/channels/{channelKey}")
     @PreAuthorize("hasAuthority('SCOPE_yuheng:llm:write') and (hasAnyAuthority('CAP_yuheng:llm:write','CAP_*'))")
     public ResponseEntity<LlmChannelVO> replaceLlmChannel(
@@ -178,6 +181,7 @@ public class LlmConfigurationController {
     @Operation(operationId = "listLlmModelConfigurations")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.llm.configuration")
     @GetMapping("/models")
     public LlmPageVO<GatewayLlmModelVO> listLlmModelConfigurations(
             @RequestParam(defaultValue = "1") int page,
@@ -210,6 +214,7 @@ public class LlmConfigurationController {
     @Operation(operationId = "replaceLlmModel")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.llm.configuration", mode = TianquanDataScope.Mode.WRITE)
     @PutMapping("/models/{modelKey}")
     @PreAuthorize("hasAuthority('SCOPE_yuheng:llm:write') and (hasAnyAuthority('CAP_yuheng:llm:write','CAP_*'))")
     public ResponseEntity<GatewayLlmModelVO> replaceLlmModel(

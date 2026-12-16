@@ -91,6 +91,18 @@ class GatewayProfileParityTest {
 
     private static final String MYBATIS_PREFIX = "egon.cola.component.mybatis-plus.";
     private static final String OUTBOX_LOGICAL_TABLE_EXCLUSION = "tenant-id.ignored-tables[0]";
+    private static final List<String> ADMIN_BASE_DATA_SCOPE_KEYS = List.of(
+            "data-scope.enabled",
+            "data-scope.require-context",
+            "data-scope.ignored-tables[0]",
+            "data-scope.ignored-tables[1]",
+            "data-scope.ignored-tables[2]",
+            "data-scope.ignored-tables[3]",
+            "data-scope.ignored-tables[4]",
+            "data-scope.ignored-tables[5]");
+    private static final List<String> ADMIN_BASE_MYBATIS_KEYS = Stream.concat(
+            Stream.of(OUTBOX_LOGICAL_TABLE_EXCLUSION),
+            ADMIN_BASE_DATA_SCOPE_KEYS.stream()).toList();
     private static final String ADMIN_MODULE = "stellar-enclosure-yuheng-admin";
     private static final Path ADMIN_BASE = Path.of("..").resolve(ADMIN_MODULE).resolve("src/main/resources/application.yml");
 
@@ -172,9 +184,13 @@ class GatewayProfileParityTest {
                     assertThat(propertySources.stream().map(source -> source.getProperty(prefix + "ddl.enabled"))
                             .filter(java.util.Objects::nonNull).toList()).containsExactly(false);
                 } else if (document.equals(ADMIN_BASE) && prefix.equals(MYBATIS_PREFIX)) {
-                    assertThat(keys).containsExactly(OUTBOX_LOGICAL_TABLE_EXCLUSION);
+                    assertThat(keys).containsExactlyElementsOf(ADMIN_BASE_MYBATIS_KEYS);
                     assertThat(propertySources.stream().map(source -> source.getProperty(MYBATIS_PREFIX + OUTBOX_LOGICAL_TABLE_EXCLUSION))
                             .filter(java.util.Objects::nonNull).toList()).containsExactly("egon_cola_outbox_message");
+                    assertThat(propertySources.stream().map(source -> source.getProperty(MYBATIS_PREFIX + "data-scope.enabled"))
+                            .filter(java.util.Objects::nonNull).toList()).containsExactly(true);
+                    assertThat(propertySources.stream().map(source -> source.getProperty(MYBATIS_PREFIX + "data-scope.require-context"))
+                            .filter(java.util.Objects::nonNull).toList()).containsExactly(false);
                 } else {
                     assertThat(keys).as("%s must not pin %s", document, prefix).isEmpty();
                 }
@@ -198,7 +214,7 @@ class GatewayProfileParityTest {
                 for (String prefix : AI_PREFIXES) {
                     List<String> expected = baseKeys.getOrDefault(prefix, List.of());
                     if (module.equals(ADMIN_MODULE) && prefix.equals(MYBATIS_PREFIX)) {
-                        expected = expected.stream().filter(key -> !key.equals(OUTBOX_LOGICAL_TABLE_EXCLUSION)).toList();
+                        expected = expected.stream().filter(key -> !ADMIN_BASE_MYBATIS_KEYS.contains(key)).toList();
                     }
                     assertThat(overlayKeys.getOrDefault(prefix, List.of()))
                             .as("%s overlay %s under %s", module, overlay.getFileName(), prefix)

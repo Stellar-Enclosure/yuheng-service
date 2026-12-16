@@ -23,6 +23,7 @@ import top.egon.cola.component.yuheng.admin.permission.GatewayPermissionCodes;
 import top.egon.cola.component.yuheng.admin.shared.domain.*;
 import top.egon.cola.component.yuheng.openapi.annotation.EgonApiCatalog;
 import top.egon.cola.component.yuheng.openapi.annotation.EgonGatewayPolicy;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScope;
 import top.egon.cola.platform.tianquan.jianshen.contract.permission.*;
 import top.egon.cola.platform.tianquan.jianshen.contract.permission.annotation.*;
 
@@ -43,6 +44,7 @@ import top.egon.cola.platform.tianquan.jianshen.contract.permission.annotation.*
 public class McpMappingSeedController {
     public static final String MEDIA_TYPE = "application/vnd.stellar.yuheng-mcp-mapping-seed+json";
     @Qualifier("mcpMappingSeedService") private final McpMappingSeedService service;
+    @TianquanDataScope(menu = "yuheng.page.mcp.servers", mode = TianquanDataScope.Mode.WRITE)
     @PostMapping(produces = MEDIA_TYPE, consumes = MediaType.APPLICATION_JSON_VALUE)
     @EgonGatewayPolicy(exposure = EgonGatewayPolicy.Exposure.INTERNAL)
     @PermissionResource(key = "yuheng.api.mcpMappingSeed.freeze", type = ResourceType.API,

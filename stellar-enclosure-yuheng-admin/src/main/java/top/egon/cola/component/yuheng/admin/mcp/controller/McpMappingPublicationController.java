@@ -22,6 +22,7 @@ import top.egon.cola.component.yuheng.admin.release.service.GatewayReleaseServic
 import top.egon.cola.component.yuheng.admin.shared.domain.AdminActor;
 import top.egon.cola.component.yuheng.openapi.annotation.EgonApiCatalog;
 import top.egon.cola.component.yuheng.openapi.annotation.EgonGatewayPolicy;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScope;
 import top.egon.cola.platform.tianquan.jianshen.contract.permission.*;
 import top.egon.cola.platform.tianquan.jianshen.contract.permission.annotation.*;
 
@@ -46,6 +47,7 @@ public class McpMappingPublicationController {
     private static final String POSITIVE = "[1-9][0-9]{0,18}";
     @Qualifier("gatewayReleaseService") private final GatewayReleaseService releases;
     @Qualifier("gatewayPersistenceContextComponent") private final GatewayPersistenceContextComponent context;
+    @TianquanDataScope(menu = "yuheng.page.mcp.servers")
     @GetMapping(value = "/{releaseId}/si/{resourceId}", produces = MEDIA_TYPE)
     @EgonGatewayPolicy(exposure = EgonGatewayPolicy.Exposure.INTERNAL)
     @PermissionResource(key = "yuheng.api.mcpMappingPublication.export", type = ResourceType.API,

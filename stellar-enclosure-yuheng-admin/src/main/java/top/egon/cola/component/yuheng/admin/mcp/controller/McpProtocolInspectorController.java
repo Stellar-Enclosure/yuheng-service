@@ -21,6 +21,7 @@ import top.egon.cola.component.yuheng.admin.mcp.domain.dto.McpProtocolInspectReq
 import top.egon.cola.component.yuheng.admin.mcp.domain.vo.McpProtocolInspectionVO;
 import top.egon.cola.component.yuheng.admin.mcp.service.McpControlPlaneService;
 import top.egon.cola.component.yuheng.contract.mcp.protocol.McpProtocolDialect;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScope;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -72,6 +73,7 @@ public class McpProtocolInspectorController {
     @Operation(operationId = "admin.mcpProtocolInspectorController.inspect")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.mcp.servers")
     @PostMapping("/{serverId}/protocol-inspect")
     public McpProtocolInspectionVO inspect(
             @PathVariable String serverId,

@@ -25,6 +25,7 @@ import top.egon.cola.component.yuheng.admin.openapi.domain.vo.GatewayOperationOp
 import top.egon.cola.component.yuheng.admin.openapi.service.GatewayOpenApiQueryService;
 import top.egon.cola.component.yuheng.openapi.annotation.EgonApiCatalog;
 import top.egon.cola.component.yuheng.openapi.annotation.EgonGatewayPolicy;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScope;
 
 import java.util.List;
 
@@ -47,6 +48,7 @@ import java.util.List;
         entityDomainCode = "yuheng-admin",
         entityDomainName = "Gateway Admin 管理实体域",
         interfaceGroupCode = "yuheng-admin")
+@TianquanDataScope(menu = "yuheng.page.openapi.sync")
 public class GatewayOpenApiController {
 
     @org.springframework.beans.factory.annotation.Qualifier("gatewayOpenApiQueryService")

@@ -23,6 +23,7 @@ import top.egon.cola.component.yuheng.admin.release.domain.dto.GatewayReleaseRol
 import top.egon.cola.component.yuheng.admin.release.service.GatewayReleaseService;
 import top.egon.cola.component.yuheng.admin.shared.domain.AdminActor;
 import top.egon.cola.component.yuheng.admin.shared.domain.RequestAuditContext;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScope;
 
 import java.util.List;
 import java.util.Map;
@@ -75,6 +76,7 @@ public class GatewayReleaseController {
     @Operation(operationId = "admin.gatewayReleaseController.create")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", mode = TianquanDataScope.Mode.WRITE)
     @PostMapping("/yuheng-groups/{gatewayGroupId}/releases")
     @PreAuthorize("hasAuthority('SCOPE_yuheng:releases:write') and (hasAnyAuthority('CAP_yuheng:releases:write','CAP_*'))")
     public top.egon.cola.component.yuheng.admin.release.domain.vo.GatewayReleaseVO create(
@@ -108,6 +110,7 @@ public class GatewayReleaseController {
     @Operation(operationId = "admin.gatewayReleaseController.get")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", fallbackMenus = {"yuheng.page.dashboard"})
     @GetMapping("/releases/{releaseId}")
     public top.egon.cola.component.yuheng.admin.release.domain.vo.GatewayReleaseVO get(
             @PathVariable String releaseId) {
@@ -130,6 +133,7 @@ public class GatewayReleaseController {
     @Operation(operationId = "admin.gatewayReleaseController.diff")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", fallbackMenus = {"yuheng.page.dashboard"})
     @GetMapping("/releases/{releaseId}/diff")
     public top.egon.cola.component.yuheng.admin.release.domain.vo.GatewayReleaseDiffVO diff(@PathVariable String releaseId) {
         return top.egon.cola.component.yuheng.admin.release.domain.vo.GatewayReleaseDiffVO.from(service.diff(releaseId));
@@ -152,6 +156,7 @@ public class GatewayReleaseController {
     @Operation(operationId = "admin.gatewayReleaseController.retry")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", mode = TianquanDataScope.Mode.WRITE)
     @PostMapping("/releases/{releaseId}/retry")
     @PreAuthorize("hasAuthority('SCOPE_yuheng:releases:write') and (hasAnyAuthority('CAP_yuheng:releases:write','CAP_*'))")
     public top.egon.cola.component.yuheng.admin.release.domain.vo.GatewayReleaseVO retry(
@@ -182,6 +187,7 @@ public class GatewayReleaseController {
     @Operation(operationId = "admin.gatewayReleaseController.rollback")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", mode = TianquanDataScope.Mode.WRITE)
     @PostMapping("/yuheng-groups/{gatewayGroupId}/rollback")
     @PreAuthorize("hasAuthority('SCOPE_yuheng:releases:write') and (hasAnyAuthority('CAP_yuheng:releases:write','CAP_*'))")
     public top.egon.cola.component.yuheng.admin.release.domain.vo.GatewayReleaseVO rollback(
@@ -216,6 +222,7 @@ public class GatewayReleaseController {
     @Operation(operationId = "admin.gatewayReleaseController.history")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", fallbackMenus = {"yuheng.page.dashboard"})
     @GetMapping("/yuheng-groups/{gatewayGroupId}/releases")
     public List<top.egon.cola.component.yuheng.admin.release.domain.vo.GatewayReleaseVO> history(
             @PathVariable String gatewayGroupId) {

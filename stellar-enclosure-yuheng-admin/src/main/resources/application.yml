@@ -237,6 +237,16 @@ egon:
       mybatis-plus:
         tenant-id:
           ignored-tables: [egon_cola_outbox_message]
+        data-scope:
+          enabled: true
+          require-context: false
+          ignored-tables:
+            - gateway_idempotency_record
+            - gateway_hmac_nonce
+            - gateway_openapi_sync_state
+            - gateway_release_target
+            - gateway_release_publication
+            - gateway_call_event_consume_failure
       rpc:
         transport: h2c
       tianshu:
@@ -275,6 +285,12 @@ egon:
           access-key: ${YUHENG_REPORT_ACCESS_KEY:}
           secret-key: ${YUHENG_REPORT_SECRET_KEY:}
           state-file: ${YUHENG_REPORT_STATE_FILE:}
+
+tianquan:
+  auth:
+    data-scope:
+      app-code: yuheng
+      base-url: ${yuheng.tianquan.base-url:${TIANQUAN_SERVICE_BASE_URL:http://tianquan-service.ziwei-test.svc.cluster.local:18120}}
 
 management.endpoint.health.group.readiness.include: ["readinessState", "gatewayAdminAuditReadiness"]
 

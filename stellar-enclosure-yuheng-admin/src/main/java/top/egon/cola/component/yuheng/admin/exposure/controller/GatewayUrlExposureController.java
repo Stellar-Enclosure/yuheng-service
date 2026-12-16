@@ -39,6 +39,7 @@ import top.egon.cola.component.yuheng.admin.shared.domain.RequestAuditContext;
 import top.egon.cola.component.yuheng.admin.shared.domain.vo.GatewayAdminErrorVO;
 import top.egon.cola.component.yuheng.openapi.annotation.EgonApiCatalog;
 import top.egon.cola.component.yuheng.openapi.annotation.EgonGatewayPolicy;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScope;
 import top.egon.cola.platform.tianquan.jianshen.contract.permission.PermissionManifest;
 import top.egon.cola.platform.tianquan.jianshen.contract.permission.ResourceType;
 import top.egon.cola.platform.tianquan.jianshen.contract.permission.annotation.PermissionResource;
@@ -101,6 +102,7 @@ public class GatewayUrlExposureController {
             @ApiResponse(responseCode = "429", description = "Rate limited", content = @Content(schema = @Schema(implementation = GatewayAdminErrorVO.class))),
             @ApiResponse(responseCode = "503", description = "Authoritative control store unavailable", content = @Content(schema = @Schema(implementation = GatewayAdminErrorVO.class)))
     })
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", mode = TianquanDataScope.Mode.WRITE)
     @PutMapping(value = "/{exposureId}/state", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<GatewayUrlExposureVO> putState(
             @PathVariable("exposureId") @Parameter(required = true, schema = @Schema(type = "string", pattern = "[1-9][0-9]{0,18}")) String exposureId,
@@ -148,6 +150,7 @@ public class GatewayUrlExposureController {
             @ApiResponse(responseCode = "404", description = "Missing or foreign-owned exposure", content = @Content(schema = @Schema(implementation = GatewayAdminErrorVO.class))),
             @ApiResponse(responseCode = "503", description = "Authoritative control store unavailable", content = @Content(schema = @Schema(implementation = GatewayAdminErrorVO.class)))
     })
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", fallbackMenus = {"yuheng.page.dashboard"})
     @GetMapping(value = "/{exposureId}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<GatewayUrlExposureVO> get(
             @PathVariable("exposureId") @Parameter(required = true, schema = @Schema(type = "string", pattern = "[1-9][0-9]{0,18}")) String exposureId,

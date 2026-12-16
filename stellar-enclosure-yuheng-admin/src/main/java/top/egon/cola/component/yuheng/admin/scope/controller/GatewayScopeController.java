@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import top.egon.cola.component.yuheng.admin.scope.service.GatewayScopeService;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScope;
 
 import java.util.List;
 
@@ -63,6 +64,7 @@ public class GatewayScopeController {
     @Operation(operationId = "admin.gatewayScopeController.list")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.applications", fallbackMenus = {"yuheng.page.yuheng.groups"})
     @GetMapping
     public List<top.egon.cola.component.yuheng.admin.scope.domain.vo.GatewayScopeVO> list() {
         return service.list();

@@ -22,6 +22,7 @@ import top.egon.cola.component.yuheng.admin.shared.domain.exception.GatewayOpenA
 import top.egon.cola.component.yuheng.admin.shared.domain.vo.GatewayAdminErrorVO;
 import top.egon.cola.component.yuheng.admin.shared.domain.vo.GatewayAdminFieldErrorVO;
 import top.egon.cola.component.yuheng.openapi.annotation.EgonApiCatalog;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScopeAccessDeniedException;
 
 import java.time.Instant;
 import java.util.List;
@@ -41,6 +42,17 @@ import java.util.List;
         entityDomainName = "Gateway Admin 管理实体域",
         interfaceGroupCode = "yuheng-admin")
 public class GatewayAdminExceptionHandler {
+
+    @ExceptionHandler(TianquanDataScopeAccessDeniedException.class)
+    public ResponseEntity<GatewayAdminErrorVO> dataScopeDenied(TianquanDataScopeAccessDeniedException error) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new GatewayAdminErrorVO(
+                error.getCode(),
+                error.getMessage(),
+                null,
+                List.of(),
+                Instant.now()
+        ));
+    }
 
     @ExceptionHandler(CommonException.class)
     public ResponseEntity<GatewayAdminErrorVO> common(CommonException error) {
@@ -350,6 +362,15 @@ public class GatewayAdminExceptionHandler {
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<GatewayAdminErrorVO> invalidState(
             IllegalStateException error) {
+        if ("DATA_SCOPE_WRITE_FORBIDDEN".equals(error.getMessage())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new GatewayAdminErrorVO(
+                    "DATA_SCOPE_WRITE_FORBIDDEN",
+                    "当前数据权限范围不允许操作目标记录",
+                    null,
+                    List.of(),
+                    Instant.now()
+            ));
+        }
         boolean unavailable = error.getMessage() != null
                 && (error.getMessage().contains("Tianshu")
                 || error.getMessage().contains("PROTECTOR"));

@@ -27,6 +27,7 @@ import top.egon.cola.component.yuheng.admin.group.domain.dto.GatewayGroupUpdateR
 import top.egon.cola.component.yuheng.admin.group.service.GatewayGroupService;
 import top.egon.cola.component.yuheng.admin.shared.domain.AdminActor;
 import top.egon.cola.component.yuheng.admin.shared.domain.RequestAuditContext;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScope;
 
 import java.util.List;
 
@@ -75,6 +76,7 @@ public class GatewayGroupController {
     @Operation(operationId = "admin.gatewayGroupController.list")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", fallbackMenus = {"yuheng.page.dashboard"})
     @GetMapping
     public List<top.egon.cola.component.yuheng.admin.group.domain.vo.GatewayGroupVO> list() {
         return service.list();
@@ -98,6 +100,7 @@ public class GatewayGroupController {
     @Operation(operationId = "admin.gatewayGroupController.create")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", mode = TianquanDataScope.Mode.WRITE)
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('SCOPE_yuheng:groups:write') and (hasAnyAuthority('CAP_yuheng:groups:write','CAP_*'))")
@@ -135,6 +138,7 @@ public class GatewayGroupController {
     @Operation(operationId = "admin.gatewayGroupController.get")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", fallbackMenus = {"yuheng.page.dashboard"})
     @GetMapping("/{id}")
     public top.egon.cola.component.yuheng.admin.group.domain.vo.GatewayGroupVO get(
             @PathVariable String id) {
@@ -160,6 +164,7 @@ public class GatewayGroupController {
     @Operation(operationId = "admin.gatewayGroupController.update")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", mode = TianquanDataScope.Mode.WRITE)
     @PutMapping("/{id}")
     @PreAuthorize("hasAuthority('SCOPE_yuheng:groups:write') and (hasAnyAuthority('CAP_yuheng:groups:write','CAP_*'))")
     public top.egon.cola.component.yuheng.admin.group.domain.vo.GatewayGroupVO update(
@@ -197,6 +202,7 @@ public class GatewayGroupController {
     @Operation(operationId = "admin.gatewayGroupController.enable")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", mode = TianquanDataScope.Mode.WRITE)
     @PostMapping("/{id}/enable")
     @PreAuthorize("hasAuthority('SCOPE_yuheng:groups:write') and (hasAnyAuthority('CAP_yuheng:groups:write','CAP_*'))")
     public top.egon.cola.component.yuheng.admin.group.domain.vo.GatewayGroupVO enable(
@@ -227,6 +233,7 @@ public class GatewayGroupController {
     @Operation(operationId = "admin.gatewayGroupController.disable")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", mode = TianquanDataScope.Mode.WRITE)
     @PostMapping("/{id}/disable")
     @PreAuthorize("hasAuthority('SCOPE_yuheng:groups:write') and (hasAnyAuthority('CAP_yuheng:groups:write','CAP_*'))")
     public top.egon.cola.component.yuheng.admin.group.domain.vo.GatewayGroupVO disable(

@@ -26,6 +26,7 @@ import top.egon.cola.component.yuheng.admin.mcp.domain.dto.McpToolMutationReques
 import top.egon.cola.component.yuheng.admin.mcp.service.McpToolAdminService;
 import top.egon.cola.component.yuheng.admin.shared.domain.AdminActor;
 import top.egon.cola.component.yuheng.admin.shared.domain.RequestAuditContext;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScope;
 
 import java.util.List;
 
@@ -76,6 +77,7 @@ public class McpToolAdminController {
             description = "Reads desired MCP_API_MAPPING policies. serverId is the exact selected SI resource ID; overrideRevision is the aggregate draft revision.")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.mcp.servers")
     @GetMapping("/groups/{groupId}/managed-tools")
     public List<top.egon.cola.component.yuheng.admin.mcp.domain.vo.McpManagedToolVO> managedTools(
             @PathVariable String groupId,
@@ -103,6 +105,7 @@ public class McpToolAdminController {
             description = "Tightens the selected mapping. Both revision fields use the aggregate draft revision. serverId may confirm the selected SI resource but cannot retarget its fixed version.")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.mcp.servers", mode = TianquanDataScope.Mode.WRITE)
     @PutMapping("/managed-tools/{toolId}/override")
     @PreAuthorize("hasAuthority('SCOPE_yuheng:mcp:write') and (hasAnyAuthority('CAP_yuheng:mcp:write','CAP_*'))")
     public top.egon.cola.component.yuheng.admin.mcp.domain.vo.McpMutationResultVO putOverride(
@@ -139,6 +142,7 @@ public class McpToolAdminController {
             description = "Explicitly resets operator restrictions to the currently approved code baseline, retaining the mapping and exact SI version. An independently disabled policy stays disabled; URL state is unchanged.")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.mcp.servers", mode = TianquanDataScope.Mode.WRITE)
     @DeleteMapping("/managed-tools/{toolId}/override")
     @PreAuthorize("hasAuthority('SCOPE_yuheng:mcp:write') and (hasAnyAuthority('CAP_yuheng:mcp:write','CAP_*'))")
     public top.egon.cola.component.yuheng.admin.mcp.domain.vo.McpMutationResultVO deleteOverride(
@@ -173,6 +177,7 @@ public class McpToolAdminController {
             description = "Read-only historical remote Tool archive. serverId is the actual archived legacy Server ID and is never treated as an SI resource ID.")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.mcp.servers")
     @GetMapping("/remote-tools")
     public List<top.egon.cola.component.yuheng.admin.mcp.domain.vo.McpRemoteToolVO> remoteTools(
             @RequestParam String gatewayGroupId,

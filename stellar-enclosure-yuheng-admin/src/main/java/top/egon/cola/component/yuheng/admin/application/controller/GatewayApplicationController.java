@@ -27,6 +27,7 @@ import top.egon.cola.component.yuheng.admin.application.domain.dto.GatewayApplic
 import top.egon.cola.component.yuheng.admin.application.service.GatewayApplicationService;
 import top.egon.cola.component.yuheng.admin.shared.domain.AdminActor;
 import top.egon.cola.component.yuheng.admin.shared.domain.RequestAuditContext;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScope;
 
 import java.util.List;
 
@@ -79,6 +80,7 @@ public class GatewayApplicationController {
     @Operation(operationId = "admin.gatewayApplicationController.list")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.applications")
     @GetMapping
     public List<top.egon.cola.component.yuheng.admin.application.domain.vo.GatewayApplicationVO> list(
             @RequestParam(required = false) String bizCode,
@@ -110,6 +112,7 @@ public class GatewayApplicationController {
     @Operation(operationId = "admin.gatewayApplicationController.create")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.applications", mode = TianquanDataScope.Mode.WRITE)
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('SCOPE_yuheng:applications:write') and (hasAnyAuthority('CAP_yuheng:applications:write','CAP_*'))")
@@ -146,6 +149,7 @@ public class GatewayApplicationController {
     @Operation(operationId = "admin.gatewayApplicationController.get")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.applications")
     @GetMapping("/{id}")
     public top.egon.cola.component.yuheng.admin.application.domain.vo.GatewayApplicationVO get(
             @PathVariable String id) {
@@ -170,6 +174,7 @@ public class GatewayApplicationController {
     @Operation(operationId = "admin.gatewayApplicationController.update")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.applications", mode = TianquanDataScope.Mode.WRITE)
     @PutMapping("/{id}")
     @PreAuthorize("hasAuthority('SCOPE_yuheng:applications:write') and (hasAnyAuthority('CAP_yuheng:applications:write','CAP_*'))")
     public top.egon.cola.component.yuheng.admin.application.domain.vo.GatewayApplicationVO update(

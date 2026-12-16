@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import top.egon.cola.component.yuheng.admin.observability.service.GatewayObservabilityQueryService;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScope;
 
 /**
  * 中文说明：{@code GatewayObservabilityController} 是接口控制器，位于当前 Gateway 模块的相关包中，负责网关可观测性控制器相关的职责与边界。
@@ -66,6 +67,7 @@ public class GatewayObservabilityController {
     @Operation(operationId = "admin.gatewayObservabilityController.dashboard")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.dashboard")
     @GetMapping("/dashboard")
     public top.egon.cola.component.yuheng.admin.observability.domain.vo.GatewayDashboardVO dashboard(
             @RequestParam String bizCode,
@@ -97,6 +99,7 @@ public class GatewayObservabilityController {
     @Operation(operationId = "admin.gatewayObservabilityController.traces")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.observability.traces")
     @GetMapping("/observability/traces")
     public top.egon.cola.component.yuheng.admin.observability.domain.vo.GatewayPageVO<
             top.egon.cola.component.yuheng.admin.observability.domain.vo.GatewayTraceVO> traces(
@@ -141,6 +144,7 @@ public class GatewayObservabilityController {
     @Operation(operationId = "admin.gatewayObservabilityController.audits")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.audit")
     @GetMapping("/audit")
     public top.egon.cola.component.yuheng.admin.observability.domain.vo.GatewayPageVO<
             top.egon.cola.component.yuheng.admin.observability.domain.vo.GatewayAuditVO> audits(

@@ -24,6 +24,7 @@ import top.egon.cola.component.yuheng.admin.credential.domain.dto.GatewayCredent
 import top.egon.cola.component.yuheng.admin.credential.service.GatewayCredentialService;
 import top.egon.cola.component.yuheng.admin.shared.domain.AdminActor;
 import top.egon.cola.component.yuheng.admin.shared.domain.RequestAuditContext;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScope;
 
 import java.time.Duration;
 import java.util.List;
@@ -74,6 +75,7 @@ public class GatewayCredentialController {
     @Operation(operationId = "admin.gatewayCredentialController.list")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.applications")
     @GetMapping
     public List<top.egon.cola.component.yuheng.admin.credential.domain.vo.GatewayCredentialVO> list(
             @PathVariable String applicationId) {
@@ -97,6 +99,7 @@ public class GatewayCredentialController {
     @Operation(operationId = "admin.gatewayCredentialController.create")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.applications", mode = TianquanDataScope.Mode.WRITE)
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('SCOPE_yuheng:credentials:write') and (hasAnyAuthority('CAP_yuheng:credentials:write','CAP_*'))")
@@ -125,6 +128,7 @@ public class GatewayCredentialController {
     @Operation(operationId = "admin.gatewayCredentialController.rotate")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.applications", mode = TianquanDataScope.Mode.WRITE)
     @PostMapping("/{keyId}/rotate")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('SCOPE_yuheng:credentials:write') and (hasAnyAuthority('CAP_yuheng:credentials:write','CAP_*'))")
@@ -160,6 +164,7 @@ public class GatewayCredentialController {
     @Operation(operationId = "admin.gatewayCredentialController.revoke")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.applications", mode = TianquanDataScope.Mode.WRITE)
     @PostMapping("/{keyId}/revoke")
     @PreAuthorize("hasAuthority('SCOPE_yuheng:credentials:write') and (hasAnyAuthority('CAP_yuheng:credentials:write','CAP_*'))")
     public top.egon.cola.component.yuheng.admin.credential.domain.vo.GatewayCredentialVO revoke(

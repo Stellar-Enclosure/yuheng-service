@@ -35,6 +35,7 @@ import top.egon.cola.component.yuheng.admin.catalog.service.GatewayCatalogServic
 import top.egon.cola.component.yuheng.admin.observability.domain.vo.GatewayPageVO;
 import top.egon.cola.component.yuheng.admin.shared.domain.AdminActor;
 import top.egon.cola.component.yuheng.admin.shared.domain.RequestAuditContext;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScope;
 
 import java.util.List;
 
@@ -80,6 +81,7 @@ public class GatewayCatalogController {
     @Operation(operationId = "admin.gatewayCatalogController.catalog")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.interface.catalog")
     @GetMapping("/catalog")
     public GatewayPageVO<GatewayCatalogOperationVO> catalog(
             @RequestParam(required = false) List<String> applicationIds,
@@ -118,6 +120,7 @@ public class GatewayCatalogController {
     @Operation(operationId = "admin.gatewayCatalogController.trees")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.interface.catalog")
     @GetMapping("/catalog/trees")
     public List<GatewayCatalogTreeVO> trees(
             @RequestParam(required = false) List<String> applicationIds,
@@ -154,6 +157,7 @@ public class GatewayCatalogController {
     @Operation(operationId = "admin.gatewayCatalogController.exportOperations")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.interface.catalog")
     @GetMapping("/catalog/export-operations")
     public List<GatewayCatalogExportOperationVO> exportOperations(
             @RequestParam(required = false) List<String> applicationIds,
@@ -198,6 +202,7 @@ public class GatewayCatalogController {
     @Operation(operationId = "admin.gatewayCatalogController.createInterfaceGroup")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.interface.catalog", mode = TianquanDataScope.Mode.WRITE)
     @PostMapping("/applications/{applicationId}/manual-interface-groups")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('SCOPE_yuheng:catalog:write') and (hasAnyAuthority('CAP_yuheng:catalog:write','CAP_*'))")
@@ -241,6 +246,7 @@ public class GatewayCatalogController {
     @Operation(operationId = "admin.gatewayCatalogController.createOperation")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.interface.catalog", mode = TianquanDataScope.Mode.WRITE)
     @PostMapping("/interface-groups/{interfaceGroupId}/manual-operations")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('SCOPE_yuheng:catalog:write') and (hasAnyAuthority('CAP_yuheng:catalog:write','CAP_*'))")
@@ -272,6 +278,7 @@ public class GatewayCatalogController {
     @Operation(operationId = "admin.gatewayCatalogController.operation")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.interface.catalog")
     @GetMapping("/operations/{operationId}")
     public top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayOperationDetailVO operation(
             @PathVariable String operationId) {
@@ -296,6 +303,7 @@ public class GatewayCatalogController {
     @Operation(operationId = "admin.gatewayCatalogController.updateMetadata")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.interface.catalog", mode = TianquanDataScope.Mode.WRITE)
     @PutMapping("/operations/{operationId}/metadata")
     @PreAuthorize("hasAuthority('SCOPE_yuheng:catalog:write') and (hasAnyAuthority('CAP_yuheng:catalog:write','CAP_*'))")
     public top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayOperationDetailVO updateMetadata(
@@ -332,6 +340,7 @@ public class GatewayCatalogController {
     @Operation(operationId = "admin.gatewayCatalogController.updateDefinition")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.interface.catalog", mode = TianquanDataScope.Mode.WRITE)
     @PutMapping("/operations/{operationId}/manual-definition")
     @PreAuthorize("hasAuthority('SCOPE_yuheng:catalog:write') and (hasAnyAuthority('CAP_yuheng:catalog:write','CAP_*'))")
     public top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayOperationDetailVO updateDefinition(
@@ -363,6 +372,7 @@ public class GatewayCatalogController {
     @Operation(operationId = "admin.gatewayCatalogController.deprecate")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.interface.catalog", mode = TianquanDataScope.Mode.WRITE)
     @PostMapping("/operations/{operationId}/deprecate")
     @PreAuthorize("hasAuthority('SCOPE_yuheng:catalog:write') and (hasAnyAuthority('CAP_yuheng:catalog:write','CAP_*'))")
     public top.egon.cola.component.yuheng.admin.catalog.domain.vo.GatewayOperationDetailVO deprecate(

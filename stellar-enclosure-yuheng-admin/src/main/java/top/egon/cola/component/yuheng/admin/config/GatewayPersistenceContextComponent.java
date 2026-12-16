@@ -9,6 +9,8 @@ import top.egon.cola.component.common.mybatis.business.EgonColaTenantIdProvider;
 import top.egon.cola.component.common.mybatis.exception.EgonColaMybatisPlusConfigurationException;
 import top.egon.cola.component.common.mybatis.extension.EgonColaTechnicalTenantScope;
 import top.egon.cola.component.yuheng.admin.exposure.dao.GatewayUrlExposureDAO;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScopeContext;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanMeDataScopeVO;
 
 import java.util.Objects;
 import java.util.concurrent.Callable;
@@ -70,8 +72,13 @@ public final class GatewayPersistenceContextComponent {
         String userKey = mybatisPlusProperties.getAudit().getUserIdMdcKey();
         String previousTenant = MDC.get(tenantKey);
         String previousUser = MDC.get(userKey);
+        TianquanMeDataScopeVO currentActor = TianquanDataScopeContext.currentActor();
+        String auditUserId = (currentActor != null && !currentActor.serviceAccount()
+                && currentActor.username() != null && !currentActor.username().isBlank())
+                ? currentActor.username().trim()
+                : persistenceProperties.getServiceUserId();
         MDC.put(tenantKey, String.valueOf(effectiveTenantId));
-        MDC.put(userKey, persistenceProperties.getServiceUserId());
+        MDC.put(userKey, auditUserId);
         try {
             return work.call();
         } finally {

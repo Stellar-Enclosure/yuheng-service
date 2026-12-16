@@ -28,6 +28,7 @@ import top.egon.cola.component.yuheng.admin.routing.domain.vo.GatewayYamlRoutePr
 import top.egon.cola.component.yuheng.admin.routing.service.GatewayDraftService;
 import top.egon.cola.component.yuheng.admin.shared.domain.AdminActor;
 import top.egon.cola.component.yuheng.admin.shared.domain.RequestAuditContext;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScope;
 
 /**
  * 中文说明：{@code GatewayDraftController} 是接口控制器，位于当前 Gateway 模块的相关包中，负责网关草稿控制器相关的职责与边界。
@@ -75,6 +76,7 @@ public class GatewayDraftController {
     @Operation(operationId = "admin.gatewayDraftController.get")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", fallbackMenus = {"yuheng.page.dashboard"})
     @GetMapping
     public top.egon.cola.component.yuheng.admin.routing.domain.vo.GatewayDraftVO get(
             @PathVariable String gatewayGroupId) {
@@ -88,6 +90,7 @@ public class GatewayDraftController {
     @RequiresPermissions(codes = GatewayPermissionCodes.DRAFTS_WRITE)
     @Operation(operationId = "admin.gatewayDraftController.previewYamlRoutes")
     @EgonGatewayPolicy(exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", fallbackMenus = {"yuheng.page.dashboard"})
     @PostMapping("/routes/yaml/preview")
     @PreAuthorize("hasAuthority('SCOPE_yuheng:drafts:write') and (hasAnyAuthority('CAP_yuheng:drafts:write','CAP_*'))")
     public GatewayYamlRoutePreviewVO previewYamlRoutes(
@@ -103,6 +106,7 @@ public class GatewayDraftController {
     @RequiresPermissions(codes = GatewayPermissionCodes.DRAFTS_WRITE)
     @Operation(operationId = "admin.gatewayDraftController.importYamlRoutes")
     @EgonGatewayPolicy(exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", mode = TianquanDataScope.Mode.WRITE)
     @PostMapping("/routes/yaml")
     @PreAuthorize("hasAuthority('SCOPE_yuheng:drafts:write') and (hasAnyAuthority('CAP_yuheng:drafts:write','CAP_*'))")
     public top.egon.cola.component.yuheng.admin.routing.domain.vo.GatewayDraftMutationResultVO importYamlRoutes(
@@ -131,6 +135,7 @@ public class GatewayDraftController {
     @Operation(operationId = "admin.gatewayDraftController.putRoute")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", mode = TianquanDataScope.Mode.WRITE)
     @PutMapping("/routes/{routeId}")
     @PreAuthorize("hasAuthority('SCOPE_yuheng:drafts:write') and (hasAnyAuthority('CAP_yuheng:drafts:write','CAP_*'))")
     public top.egon.cola.component.yuheng.admin.routing.domain.vo.GatewayDraftMutationResultVO putRoute(
@@ -173,6 +178,7 @@ public class GatewayDraftController {
     @Operation(operationId = "admin.gatewayDraftController.deleteRoute")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", mode = TianquanDataScope.Mode.WRITE)
     @DeleteMapping("/routes/{routeId}")
     @PreAuthorize("hasAuthority('SCOPE_yuheng:drafts:write') and (hasAnyAuthority('CAP_yuheng:drafts:write','CAP_*'))")
     public top.egon.cola.component.yuheng.admin.routing.domain.vo.GatewayDraftMutationResultVO deleteRoute(
@@ -208,6 +214,7 @@ public class GatewayDraftController {
     @Operation(operationId = "admin.gatewayDraftController.putPolicy")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", mode = TianquanDataScope.Mode.WRITE)
     @PutMapping("/policies/{policyId}")
     @PreAuthorize("hasAuthority('SCOPE_yuheng:drafts:write') and (hasAnyAuthority('CAP_yuheng:drafts:write','CAP_*'))")
     public top.egon.cola.component.yuheng.admin.routing.domain.vo.GatewayDraftMutationResultVO putPolicy(
@@ -251,6 +258,7 @@ public class GatewayDraftController {
     @Operation(operationId = "admin.gatewayDraftController.deletePolicy")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", mode = TianquanDataScope.Mode.WRITE)
     @DeleteMapping("/policies/{policyId}")
     @PreAuthorize("hasAuthority('SCOPE_yuheng:drafts:write') and (hasAnyAuthority('CAP_yuheng:drafts:write','CAP_*'))")
     public top.egon.cola.component.yuheng.admin.routing.domain.vo.GatewayDraftMutationResultVO deletePolicy(
@@ -283,6 +291,7 @@ public class GatewayDraftController {
     @Operation(operationId = "admin.gatewayDraftController.validate")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", fallbackMenus = {"yuheng.page.dashboard"})
     @PostMapping("/validate")
     public top.egon.cola.component.yuheng.admin.routing.domain.vo.GatewayDraftValidationReportVO validate(
             @PathVariable String gatewayGroupId) {
@@ -305,6 +314,7 @@ public class GatewayDraftController {
     @Operation(operationId = "admin.gatewayDraftController.diff")
     @EgonGatewayPolicy(
             exposure = EgonGatewayPolicy.Exposure.EXTERNAL)
+    @TianquanDataScope(menu = "yuheng.page.yuheng.groups", fallbackMenus = {"yuheng.page.dashboard"})
     @GetMapping("/diff")
     public top.egon.cola.component.yuheng.admin.routing.domain.vo.GatewayDraftDiffVO diff(
             @PathVariable String gatewayGroupId) {
