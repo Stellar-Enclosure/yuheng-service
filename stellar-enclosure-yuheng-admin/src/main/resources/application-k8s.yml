@@ -82,9 +82,6 @@ yuheng:
         enabled: ${YUHENG_MCP_SI_READER_ENABLED:false}
     exposure:
       role: ADMIN
-      api-server: ${YUHENG_PUBLISHER_API_SERVER:}
-      ca-file: ${YUHENG_PUBLISHER_CA_FILE:}
-      token-file: ${YUHENG_PUBLISHER_TOKEN_FILE:}
       request-timeout: ${YUHENG_PUBLISHER_REQUEST_TIMEOUT:5s}
       max-response-bytes: ${YUHENG_PUBLISHER_MAX_RESPONSE_BYTES:1048576}
     cache:
