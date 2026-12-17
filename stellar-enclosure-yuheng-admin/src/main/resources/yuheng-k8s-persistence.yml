@@ -1,0 +1,113 @@
+# Sharding & MyBatis-Plus persistence topology + OpenAPI sync defaults for stellar-enclosure-yuheng-admin in Kubernetes.
+# Imported by application-k8s.yml; DB URLs and credentials are supplied via env vars / K8s Secrets.
+yuheng:
+  admin:
+    openapi:
+      enabled: ${YUHENG_ADMIN_OPENAPI_ENABLED:false}
+      allow-development-http: ${YUHENG_ADMIN_OPENAPI_ALLOW_DEVELOPMENT_HTTP:false}
+      reconcile-delay: ${YUHENG_ADMIN_OPENAPI_RECONCILE_DELAY:PT30S}
+      batch-size: ${YUHENG_ADMIN_OPENAPI_BATCH_SIZE:50}
+      maximum-instance-attempts: ${YUHENG_ADMIN_OPENAPI_MAX_INSTANCE_ATTEMPTS:3}
+      claim-timeout: ${YUHENG_ADMIN_OPENAPI_CLAIM_TIMEOUT:PT2M}
+      connect-timeout: ${YUHENG_ADMIN_OPENAPI_CONNECT_TIMEOUT:PT3S}
+      read-timeout: ${YUHENG_ADMIN_OPENAPI_READ_TIMEOUT:PT10S}
+      retry-initial-delay: ${YUHENG_ADMIN_OPENAPI_RETRY_INITIAL_DELAY:PT5S}
+      retry-maximum-delay: ${YUHENG_ADMIN_OPENAPI_RETRY_MAXIMUM_DELAY:PT5M}
+      retry-jitter: ${YUHENG_ADMIN_OPENAPI_RETRY_JITTER:0.20}
+      drift-sample-interval: ${YUHENG_ADMIN_OPENAPI_DRIFT_SAMPLE_INTERVAL:PT5M}
+      allowed-cidrs:
+        - ${YUHENG_ADMIN_OPENAPI_ALLOWED_CIDR:}
+      required-scope: ${YUHENG_ADMIN_OPENAPI_REQUIRED_SCOPE:yuheng.openapi.read}
+
+egon:
+  cola:
+    component:
+      mybatis-plus:
+        enabled: true
+        ddl:
+          enabled: ${STELLAR_YUHENG_MANAGED_DDL:false}
+          auto-migrate: false
+        tenant-id:
+          ignored-tables:
+            - egon_cola_outbox_message
+            - ddl_history
+        data-scope:
+          enabled: true
+          require-context: false
+          ignored-tables:
+            - gateway_idempotency_record
+            - gateway_hmac_nonce
+            - gateway_openapi_sync_state
+            - gateway_release_target
+            - gateway_release_publication
+            - gateway_call_event_consume_failure
+        sharding:
+          enabled: true
+          mode: SHARDING
+          config-style: STRATEGY
+          transaction-default-type: LOCAL
+          data-sources:
+            - name: yuheng_single
+              logical-name: yuheng_single
+              role: PRIMARY
+              driver-class-name: org.postgresql.Driver
+              jdbc-url: ${STELLAR_YUHENG_SINGLE_JDBC_URL:${STELLAR_YUHENG_JDBC_URL:}}
+              username: ${STELLAR_YUHENG_DB_USER:}
+              password: ${STELLAR_YUHENG_DB_PASSWORD:}
+            - name: yuheng_0
+              logical-name: yuheng_0
+              role: PRIMARY
+              driver-class-name: org.postgresql.Driver
+              jdbc-url: ${STELLAR_YUHENG_SHARD_0_JDBC_URL:}
+              username: ${STELLAR_YUHENG_DB_USER:}
+              password: ${STELLAR_YUHENG_DB_PASSWORD:}
+            - name: yuheng_1
+              logical-name: yuheng_1
+              role: PRIMARY
+              driver-class-name: org.postgresql.Driver
+              jdbc-url: ${STELLAR_YUHENG_SHARD_1_JDBC_URL:}
+              username: ${STELLAR_YUHENG_DB_USER:}
+              password: ${STELLAR_YUHENG_DB_PASSWORD:}
+          tables:
+            gateway_group: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_application: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_application_credential: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_hmac_nonce: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_business_domain: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_entity_domain: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_interface_group: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_operation: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_definition_set: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_operation_definition: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_definition_set_operation: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_draft: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_route_draft: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_policy_draft: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_release: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_release_content: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_release_attempt: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_release_target: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_release_publication: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_idempotency_record: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_audit_log: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_call_event_summary: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_call_metric_minute: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_call_event_consume_failure: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_mcp_server: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_mcp_app_artifact: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_mcp_remote_provider: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_mcp_remote_capability: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_mcp_remote_mount_draft: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_mcp_resource_draft: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_mcp_resource_template_draft: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_mcp_prompt_draft: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_mcp_task_policy_draft: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_mcp_app_binding_draft: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_mcp_remote_tool_draft: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_mcp_approval: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_mcp_task_instance: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_mcp_managed_tool_override: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_openapi_snapshot: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_openapi_sync_state: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_llm_channel: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_llm_model: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }

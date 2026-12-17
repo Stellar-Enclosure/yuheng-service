@@ -1,0 +1,208 @@
+# Kubernetes runtime profile for stellar-enclosure-yuheng-admin.
+# Environment-specific endpoints, deployment identity (YUHENG_PERSISTENCE_*), and credentials are supplied via env vars / K8s Secrets.
+spring:
+  config:
+    import:
+      - classpath:yuheng-k8s-persistence.yml
+  http:
+    converters:
+      preferred-json-mapper: jackson2
+    codecs:
+      preferred-json-mapper: jackson2
+  application:
+    name: stellar-enclosure-yuheng-admin
+  autoconfigure:
+    exclude:
+      - org.redisson.spring.starter.RedissonAutoConfigurationV4
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 21MB
+  datasource:
+    hikari:
+      maximum-pool-size: ${SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE:4}
+      minimum-idle: ${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:1}
+  flyway:
+    enabled: false
+
+server:
+  ssl:
+    enabled: ${SERVER_SSL_ENABLED:true}
+  address: 0.0.0.0
+  port: ${YUHENG_ADMIN_PORT:8080}
+  shutdown: graceful
+
+springdoc:
+  api-docs:
+    enabled: ${YUHENG_OPENAPI_REPORTING_ENABLED:${YUHENG_ADMIN_HTTP_OPENAPI_ENABLED:false}}
+    version: OPENAPI_3_1
+  group-configs:
+    - group: stellar-enclosure-yuheng-admin
+      paths-to-match:
+        - /api/v1/yuheng/admin/**
+        - /api/v1/auth/bootstrap
+
+management:
+  tracing:
+    sampling:
+      probability: ${MANAGEMENT_TRACING_SAMPLING_PROBABILITY:0.1}
+    export:
+      otlp:
+        enabled: ${MANAGEMENT_TRACING_EXPORT_OTLP_ENABLED:true}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/traces}
+  server:
+    port: ${MANAGEMENT_SERVER_PORT:9090}
+    ssl:
+      enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when-authorized
+      group:
+        readiness:
+          include:
+            - readinessState
+            - gatewayAdminAuditReadiness
+
+yuheng:
+  admin:
+    mcp:
+      si-reader:
+        enabled: ${YUHENG_MCP_SI_READER_ENABLED:false}
+    exposure:
+      role: ADMIN
+      api-server: ${YUHENG_PUBLISHER_API_SERVER:}
+      ca-file: ${YUHENG_PUBLISHER_CA_FILE:}
+      token-file: ${YUHENG_PUBLISHER_TOKEN_FILE:}
+      request-timeout: ${YUHENG_PUBLISHER_REQUEST_TIMEOUT:5s}
+      max-response-bytes: ${YUHENG_PUBLISHER_MAX_RESPONSE_BYTES:1048576}
+    cache:
+      redis:
+        address: ${YUHENG_ADMIN_CACHE_REDIS_ADDRESS:}
+        database: ${YUHENG_ADMIN_CACHE_REDIS_DATABASE:0}
+        password-file: ${YUHENG_ADMIN_CACHE_REDIS_PASSWORD_FILE:}
+    transport-security:
+      mode: MTLS
+    reporting:
+      bootstrap:
+        enabled: ${YUHENG_REPORT_BOOTSTRAP_ENABLED:false}
+        access-key: ${YUHENG_REPORT_ACCESS_KEY:}
+        secret-key: ${YUHENG_REPORT_SECRET_KEY:}
+    openapi:
+      maximum-document-bytes: ${YUHENG_ADMIN_OPENAPI_MAX_DOCUMENT_BYTES:5242880}
+      maximum-operations: ${YUHENG_ADMIN_OPENAPI_MAX_OPERATIONS:5000}
+      maximum-schema-nodes: ${YUHENG_ADMIN_OPENAPI_MAX_SCHEMA_NODES:50000}
+      maximum-ref-depth: ${YUHENG_ADMIN_OPENAPI_MAX_REF_DEPTH:64}
+    observability:
+      retention: 168h
+      kafka:
+        enabled: false
+        topic: egon.yuheng.call.v1
+        group-id: stellar-enclosure-yuheng-admin-call-events-v1
+
+tianquan:
+  auth:
+    data-scope:
+      app-code: yuheng
+      base-url: ${yuheng.tianquan.base-url:${TIANQUAN_SERVICE_BASE_URL:http://tianquan-service.ziwei-test.svc.cluster.local:18120}}
+    redis:
+      enabled: ${TIANQUAN_AUTH_REDIS_ENABLED:true}
+      key-prefix: ${TIANQUAN_AUTH_REDIS_KEY_PREFIX:stellar:tq:sess}
+      username: ${TIANQUAN_AUTH_REDIS_USERNAME:}
+      password: ${TIANQUAN_AUTH_REDIS_PASSWORD:}
+
+egon:
+  cola:
+    component:
+      dtp:
+        enabled: ${DTP_ENABLED:false}
+        spring-default-executor:
+          enabled: ${DTP_SPRING_DEFAULT_EXECUTOR_ENABLED:true}
+        registry:
+          type: redis
+          redis:
+            ssl: ${DTP_REDIS_SSL:false}
+            cluster: ${DTP_REDIS_CLUSTER:false}
+            host: ${DTP_REDIS_HOST:127.0.0.1}
+            port: ${DTP_REDIS_PORT:6379}
+            username: ${DTP_REDIS_USERNAME:}
+            password: ${DTP_REDIS_PASSWORD:}
+            database: ${DTP_REDIS_DATABASE:0}
+            pool-size: ${DTP_REDIS_POOL_SIZE:16}
+            min-idle-size: ${DTP_REDIS_MIN_IDLE_SIZE:4}
+      transactional-outbox:
+        enabled: true
+        require-active-transaction: ${EGON_OUTBOX_REQUIRE_ACTIVE_TRANSACTION:false}
+        polling:
+          enabled: false
+        cleanup:
+          enabled: false
+        storage:
+          type: MYBATIS_PLUS
+          data-source-bean-name: dataSource
+          transaction-manager-bean-name: gatewayTransactionManager
+          validate-schema: true
+          mp:
+            sql-session-factory-bean-name: sqlSessionFactory
+            auto-initialize-ddl: ${STELLAR_YUHENG_MANAGED_DDL:false}
+            migration-mode: false
+            manifest-resource: db/egon-outbox-mp/manifest.json
+            previous-route-fingerprints: []
+        http:
+          enabled: false
+        rabbitmq:
+          enabled: false
+      rpc:
+        transport: h2c
+      tianshu:
+        enabled: false
+      yuheng:
+        openapi:
+          enabled: ${YUHENG_OPENAPI_REPORTING_ENABLED:${YUHENG_ADMIN_HTTP_OPENAPI_ENABLED:false}}
+          published-groups:
+            - stellar-enclosure-yuheng-admin
+          biz-code: ${YUHENG_ADMIN_RESOURCE_BIZ_CODE:xingyuan}
+          application-code: ${YUHENG_ADMIN_RESOURCE_APP_CODE:stellar-enclosure-yuheng-admin}
+          application-name: ${YUHENG_ADMIN_APPLICATION_NAME:Yuheng Admin}
+          env: ${DEPLOYMENT_ENV:test}
+          namespace: ${DEPLOYMENT_NAMESPACE:default}
+          resource-uri: ${YUHENG_ADMIN_RESOURCE_URI:}
+          artifact-version: ${YUHENG_ADMIN_VERSION:0.0.1}
+          build-id: ${YUHENG_ADMIN_BUILD_ID:local}
+          reporting:
+            admin-base-url: ${YUHENG_ADMIN_BASE_URL:}
+            access-key: ${YUHENG_REPORT_ACCESS_KEY:}
+            secret-key: ${YUHENG_REPORT_SECRET_KEY:}
+            ca-cert-file: ${YUHENG_REPORT_CA_CERT_FILE:}
+            fail-fast: ${YUHENG_OPENAPI_REPORT_FAIL_FAST:false}
+        reporting:
+          enabled: ${YUHENG_ADMIN_YUHENG_REPORTING_ENABLED:false}
+          admin-base-url: ${YUHENG_ADMIN_BASE_URL:}
+          biz-code: ${YUHENG_ADMIN_RESOURCE_BIZ_CODE:xingyuan}
+          application-code: ${YUHENG_ADMIN_RESOURCE_APP_CODE:stellar-enclosure-yuheng-admin}
+          application-name: Yuheng Admin
+          env: ${DEPLOYMENT_ENV:test}
+          namespace: ${DEPLOYMENT_NAMESPACE:default}
+          artifact-version: ${YUHENG_ADMIN_VERSION:local}
+          build-id: ${YUHENG_ADMIN_BUILD_ID:local}
+          declared-hosts: ${YUHENG_ADMIN_DECLARED_HOSTS:127.0.0.1}
+          fail-fast: true
+          access-key: ${YUHENG_REPORT_ACCESS_KEY:}
+          secret-key: ${YUHENG_REPORT_SECRET_KEY:}
+          state-file: ${YUHENG_REPORT_STATE_FILE:}
+
+logging:
+  structured:
+    format:
+      console: ${LOGGING_STRUCTURED_FORMAT_CONSOLE:logstash}

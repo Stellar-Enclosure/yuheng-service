@@ -1,0 +1,35 @@
+# Kubernetes runtime profile for stellar-enclosure-model-access-service.
+# Environment-specific endpoints, deployment identity (YUHENG_PERSISTENCE_*), and credentials are supplied via env vars / K8s Secrets.
+spring:
+  config:
+    import:
+      - classpath:yuheng-model-k8s-persistence.yml
+  datasource:
+    hikari:
+      maximum-pool-size: ${SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE:4}
+      minimum-idle: ${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:1}
+
+yuheng:
+  persistence:
+    tenant-id: ${YUHENG_PERSISTENCE_TENANT_ID}
+    identity-tenant-id: ${YUHENG_PERSISTENCE_IDENTITY_TENANT_ID}
+    service-user-id: ${YUHENG_PERSISTENCE_SERVICE_USER_ID}
+    expected-schema-version: ${YUHENG_PERSISTENCE_EXPECTED_SCHEMA_VERSION}
+    expected-schema-sha256: ${YUHENG_PERSISTENCE_EXPECTED_SCHEMA_SHA256}
+    managed-ddl-enabled: false
+  llm:
+    cache:
+      enabled: ${YUHENG_LLM_CACHE_ENABLED:false}
+      timeout-ms: ${YUHENG_LLM_CACHE_TIMEOUT_MS:200}
+      semantic-max-entries: ${YUHENG_LLM_CACHE_SEMANTIC_MAX_ENTRIES:2000}
+      redis:
+        address: ${YUHENG_LLM_CACHE_REDIS_ADDRESS}
+        database: ${YUHENG_LLM_CACHE_REDIS_DATABASE:0}
+        password-file: ${YUHENG_LLM_CACHE_REDIS_PASSWORD_FILE:}
+
+egon:
+  cola:
+    component:
+      mybatis-plus:
+        ddl:
+          enabled: false

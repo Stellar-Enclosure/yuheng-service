@@ -1,0 +1,52 @@
+# Kubernetes runtime profile for stellar-enclosure-mcp-access-service.
+# Environment-specific endpoints, deployment identity (YUHENG_PERSISTENCE_*), and credentials are supplied via env vars / K8s Secrets.
+server:
+  forward-headers-strategy: none
+
+spring:
+  config:
+    import:
+      - classpath:yuheng-mcp-k8s-persistence.yml
+  datasource:
+    hikari:
+      maximum-pool-size: ${SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE:4}
+      minimum-idle: ${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:1}
+
+yuheng:
+  persistence:
+    tenant-id: ${YUHENG_PERSISTENCE_TENANT_ID}
+    identity-tenant-id: ${YUHENG_PERSISTENCE_IDENTITY_TENANT_ID}
+    service-user-id: ${YUHENG_PERSISTENCE_SERVICE_USER_ID}
+    expected-schema-version: ${YUHENG_PERSISTENCE_EXPECTED_SCHEMA_VERSION}
+    expected-schema-sha256: ${YUHENG_PERSISTENCE_EXPECTED_SCHEMA_SHA256}
+    managed-ddl-enabled: false
+
+egon:
+  cola:
+    platform:
+      tianquan:
+        shoubing:
+          rpc:
+            consumer:
+              enabled: true
+            provider:
+              enabled: false
+    component:
+      mybatis-plus:
+        ddl:
+          enabled: false
+      rpc:
+        transport: h2c
+        provider:
+          enabled: false
+        identity:
+          env: ${DEPLOYMENT_ENV:test}
+        consumer:
+          bindings:
+            tianshu-si-catalog:
+              version: 1
+              namespace: ${DEPLOYMENT_NAMESPACE:ziwei-test}
+              service: tianshu-si-catalog
+              port: ${TIANSHU_RPC_PORT:19080}
+              methods:
+                - egon.tianshu.v1.DdcSiResourceGrpcService/ResolveSiResource

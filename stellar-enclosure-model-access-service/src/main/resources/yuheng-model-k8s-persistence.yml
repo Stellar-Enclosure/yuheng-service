@@ -1,0 +1,33 @@
+# Sharding & MyBatis-Plus persistence topology for stellar-enclosure-model-access-service in Kubernetes.
+# Imported by application-k8s.yml; DB URLs and credentials are supplied via env vars / K8s Secrets.
+egon:
+  cola:
+    component:
+      mybatis-plus:
+        enabled: true
+        ddl:
+          enabled: false
+          auto-migrate: false
+        sharding:
+          enabled: true
+          mode: SHARDING
+          config-style: STRATEGY
+          transaction-default-type: LOCAL
+          data-sources:
+            - name: yuheng_0
+              logical-name: yuheng_0
+              role: PRIMARY
+              driver-class-name: org.postgresql.Driver
+              jdbc-url: ${STELLAR_YUHENG_SHARD_0_JDBC_URL:}
+              username: ${STELLAR_YUHENG_DB_USER:}
+              password: ${STELLAR_YUHENG_DB_PASSWORD:}
+            - name: yuheng_1
+              logical-name: yuheng_1
+              role: PRIMARY
+              driver-class-name: org.postgresql.Driver
+              jdbc-url: ${STELLAR_YUHENG_SHARD_1_JDBC_URL:}
+              username: ${STELLAR_YUHENG_DB_USER:}
+              password: ${STELLAR_YUHENG_DB_PASSWORD:}
+          tables:
+            gateway_llm_channel: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
+            gateway_llm_model: { type: STANDARD_TENANT_ID, schema: public, sharding-column: tenant_id, shard-groups: [yuheng_0, yuheng_1], tables-per-group: 4 }
